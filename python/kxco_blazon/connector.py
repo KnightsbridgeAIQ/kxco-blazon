@@ -388,7 +388,7 @@ class Connector:
 MEANING = {
     "genuine": "exactly the file that was sealed",
     "resaved": "saved again, but every pixel is as sealed",
-    "changed": "not the picture that was sealed",
+    "changed": "not the file that was sealed, nor a plain copy of it",
     "forged": "the signature is wrong",
     "unsealed": "no seal in the picture or next to it",
 }

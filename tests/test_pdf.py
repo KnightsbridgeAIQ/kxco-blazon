@@ -168,3 +168,60 @@ def test_a_pdf_can_be_sealed(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert "CHANGED" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         main([str(source), str(tmp_path / "a.png"), "--width", "21cm"])
+
+
+def updated(data: bytes, text: str) -> bytes:
+    """``data`` with other drawing instructions added as an incremental update."""
+    found = objects(data)
+    number = next(int(m[1]) for v in found.values() if (m := re.search(rb"/Contents (\d+) 0 R", v)))
+    words = {"type": "text", "text": text, "box": [20, 50, 360, 100], "size": 60, "color": INK}
+    other = draw(scene(words))[0]
+    body = zlib.compress(content(other).encode("latin-1"))
+    old = re.search(rb"trailer\n<<(.*?)>>\nstartxref\n(\d+)\n%%EOF\n$", data, re.S)
+    assert old
+    new = b"%d 0 obj\n<</Filter/FlateDecode/Length %d>>\nstream\n" % (number, len(body))
+    new += body + b"\nendstream\nendobj\n"
+    table = b"xref\n%d 1\n%010d 00000 n \n" % (number, len(data))
+    tail = b"trailer\n<<%s/Prev %s>>\nstartxref\n%d\n%%%%EOF\n"
+    return data + new + table + tail % (old[1], old[2], len(data) + len(new))
+
+
+def test_a_changed_pdf_never_passes() -> None:
+    key = seal.Key.generate()
+    words = {"type": "text", "text": "Alice", "box": [20, 50, 360, 100], "size": 60, "color": INK}
+    data = draw(scene(words))[0]
+    made = seal.seal(data, key)
+    found = seal.verify(data, made)
+    assert found.status == "genuine" and "pixels" not in found.payload["image"]
+    page = render(scene(words)).image
+    changed = {
+        "incremental update": updated(data, "Mallory"),
+        "an update that changes nothing": updated(data, "Alice"),
+        "a second end": data + b"%%EOF\n",
+        "a line at the end": data + b"\n",
+        "another PDF at the end": data + draw(scene())[0],
+        "something in front": b"\n" + data,
+        "the end cut off": data[:-1],
+        "a later version": data.replace(b"%PDF-1.7", b"%PDF-1.4", 1),
+        "drawn again": draw(scene({**words, "text": "Mallory"}))[0],
+        "a picture of it": page.to_bytes(),
+    }
+    for how, other in changed.items():
+        assert seal.verify(other, made).status == "changed", how
+    for at in range(0, len(data), max(1, len(data) // 400)):
+        flipped = data[:at] + bytes([data[at] ^ 1]) + data[at + 1 :]
+        assert seal.verify(flipped, made).status == "changed", at
+    # Nor does a PDF pass for a picture.
+    assert seal.verify(data, seal.seal(page.to_bytes(), key)).status == "changed"
+
+
+def test_a_pdf_cannot_hide_in_a_copy_of_a_picture() -> None:
+    """Named .pdf, such a file opens as the PDF and not as the picture."""
+    key = seal.Key.generate()
+    picture = render(scene()).image
+    made = seal.seal(picture.to_bytes(), key)
+    inside = draw(scene({"type": "rect", "box": [0, 0, 9, 9], "color": INK}))[0].decode("latin-1")
+    copy = picture.to_bytes(metadata={"Comment": inside.replace("\0", " ")})
+    assert b"%PDF-" in copy[:1024]
+    assert seal.verify(copy, made).status == "changed"
+    assert seal.verify(picture.to_bytes(metadata={"Comment": "x"}), made).status == "resaved"

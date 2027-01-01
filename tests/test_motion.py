@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+import test_connector
 from PIL import Image
 
 from kxco_blazon import AIImage, _core, motion, seal, template
@@ -162,3 +163,78 @@ def test_gif_from_the_command_line_and_the_connector(tmp_path: Path) -> None:
     assert main(["verify", str(out), *signer]) == 1
     Connector(tmp_path).draw("b", scene(block(enter={})), format="gif")
     assert (tmp_path / "b.gif").read_bytes().startswith(b"GIF89a")
+
+
+def extra_frame(data: bytes, picture: Any) -> bytes:
+    """``data`` with another picture as its last frame, colours and all."""
+    out = io.BytesIO()
+    picture.save(out, "GIF")
+    one = out.getvalue()
+    bits = one[10] & 7
+    colours = one[13 : 13 + (6 << bits)]
+    at = 13 + len(colours)
+    while one[at] == 0x21:  # extensions
+        at += 2
+        while one[at]:
+            at += 1 + one[at]
+        at += 1
+    assert one[at] == 0x2C and data[-1:] == one[-1:] == b"\x3b"
+    place = one[at : at + 9] + bytes([0x80 | bits])
+    return data[:-1] + place + colours + one[at + 10 :]
+
+
+def test_a_changed_gif_never_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    key = seal.Key.generate()
+    key.save(tmp_path / "key")
+    link = Connector(tmp_path, key=key)
+    value = scene(block(enter={"at": 0.2, "take": 0.3}), animation={"seconds": 1})
+    link.draw("a", value, format="gif")
+    path = tmp_path / "a.gif"
+    data, made = path.read_bytes(), json.loads((tmp_path / "a.gif.seal.json").read_bytes())
+    red = Image.new("RGB", (200, 120), (255, 0, 0))
+    added = extra_frame(data, red)
+    with Image.open(io.BytesIO(added)) as im:
+        im.seek(getattr(im, "n_frames", 1) - 1)
+        assert im.convert("RGB").getpixel((100, 60)) == (255, 0, 0)
+    first = io.BytesIO()
+    red.save(first, "GIF")
+    with Image.open(io.BytesIO(data)) as im:
+        again = io.BytesIO()
+        im.save(again, "GIF", save_all=True)
+    delay = data.index(b"\x21\xf9\x04") + 4
+    changed = {
+        "another last frame": added,
+        "another film": film(scene(block(color="#0000FF", enter={})))[0],
+        "one still": first.getvalue(),
+        "a comment": data[:-1] + b"\x21\xfe\x02hi\0\x3b",
+        "another speed": data[:delay] + b"\xff\xff" + data[delay + 2 :],
+        "other colours": data[:13] + bytes(30) + data[43:],
+        "after the end": data + b"more",
+        "another film after the end": data + first.getvalue(),
+        "the end cut off": data[:-1],
+        "saved again": again.getvalue(),
+        "the still picture": render(value).image.to_bytes(),
+    }
+    assert test_connector.verdict(tmp_path, "a.gif", data, made, key) == "genuine"
+    signer = ["--signer", str(tmp_path / "key")]
+    assert main(["verify", str(path), *signer]) == 0
+    for how, other in changed.items():
+        assert other != data, how
+        assert test_connector.verdict(tmp_path, "a.gif", other, made, key) == "changed", how
+        capsys.readouterr()
+        assert main(["verify", str(path), *signer]) == 1, how
+        assert "GENUINE" not in capsys.readouterr().out, how
+    for at in range(0, len(data), max(1, len(data) // 400)):
+        flipped = data[:at] + bytes([data[at] ^ 1]) + data[at + 1 :]
+        assert seal.verify(flipped, made).status == "changed", at
+
+
+def test_a_gif_never_passes_for_a_picture() -> None:
+    key = seal.Key.generate()
+    still = render(scene())
+    made = seal.seal(still.image.to_bytes(), key)
+    assert "pixels" in seal.verify(still.image.to_bytes(), made).payload["image"]
+    assert seal.verify(film(scene(block(enter={})))[0], made).status == "changed"
+    out = io.BytesIO()
+    Image.open(io.BytesIO(still.image.to_bytes())).save(out, "GIF")
+    assert seal.verify(out.getvalue(), made).status == "changed"

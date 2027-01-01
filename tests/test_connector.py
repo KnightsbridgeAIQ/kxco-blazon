@@ -3,12 +3,15 @@ from __future__ import annotations
 import base64
 import io
 import json
+import struct
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+import test_pdf
+import test_seal_copies as copies
 
 from kxco_blazon import AIImage, connector, seal
 from kxco_blazon.connector import CURRENT, META, Connector, serve
@@ -135,6 +138,61 @@ def test_seals_with_the_owners_key(tmp_path: Path) -> None:
         assert good and "status: genuine" in words and "expected signer" in words
     assert "WRONG SIGNER" in call(link, "verify", picture="png.png", signer="0" * 64)[1]
     assert "Signer not checked" in call(Connector(tmp_path), "verify", picture="png.png")[1]
+
+
+def verdict(folder: Path, name: str, data: bytes, made: Any, key: seal.Key) -> str:
+    """What the assistant is told about ``data`` with the seal next to it."""
+    (folder / name).write_bytes(data)
+    beside = folder / f"{name}.seal.json"
+    beside.unlink(missing_ok=True)
+    if made is not None:
+        beside.write_text(json.dumps(made), encoding="utf-8")
+    good, words, _ = call(Connector(folder, key=key), "verify", picture=name)
+    assert good
+    return words.split("\n")[0].removeprefix("status: ").split(" ")[0]
+
+
+@pytest.mark.parametrize(("data", "original"), copies.TRICKS)
+def test_tampered_pictures_are_refused(tmp_path: Path, data: bytes, original: bytes) -> None:
+    key = seal.Key.generate()
+    made = seal.seal(original, key)
+    assert verdict(tmp_path, "a.img", original, made, key) == "genuine"
+    assert verdict(tmp_path, "a.img", data, made, key) == "changed"
+    if data.startswith(seal.PNG) and not data.endswith(b"\0\0\0\0"):
+        # The same with the seal inside, as it travels.
+        assert verdict(tmp_path, "b.png", seal.wrap(data, made), None, key) == "changed"
+
+
+def test_a_drawing_cannot_be_tampered_with(tmp_path: Path) -> None:
+    key = seal.Key.generate()
+    link = Connector(tmp_path, key=key)
+    other: dict[str, Any] = {**SCENE, "elements": [{**SCENE["elements"][0], "text": "No"}]}
+    for kind in ("png", "jpg", "webp", "pdf"):
+        assert call(link, "draw", name="a", scene=SCENE, format=kind)[0]
+        path = tmp_path / f"a.{kind}"
+        data, made = path.read_bytes(), json.loads((tmp_path / f"a.{kind}.seal.json").read_bytes())
+        assert verdict(tmp_path, path.name, data, made, key) == "genuine"
+        assert verdict(tmp_path, path.name, data + b"\n", made, key) == "changed"
+        assert call(Connector(tmp_path), "draw", name="other", scene=other, format=kind, replace=True)[0]
+        swapped = (tmp_path / f"other.{kind}").read_bytes()
+        assert verdict(tmp_path, path.name, swapped, made, key) == "changed"
+    assert verdict(tmp_path, "a.pdf", test_pdf.updated(data, "No"), made, key) == "changed"
+
+    # The attack from the review of pull request 4, seal and all.
+    film = (tmp_path / "other.png").read_bytes()
+    assert call(link, "draw", name="a", scene=SCENE, replace=True)[0]
+    sealed = (tmp_path / "a.png").read_bytes()
+    assert verdict(tmp_path, "a.png", sealed, None, key) == "genuine"
+    size = SCENE["size"]
+    parts = list(copies.chunks(copies.added(sealed, (b"acTL", struct.pack(">II", 1, 0)))))
+    control = (b"fcTL", struct.pack(">IIIIIHHBB", 0, *size, 0, 0, 1, 1, 0, 0))
+    frame = (b"fdAT", struct.pack(">I", 1) + copies.pixels(film))
+    animated = copies.png([*parts[:-1], control, frame, parts[-1]])
+    assert verdict(tmp_path, "a.png", animated, None, key) == "changed"
+    # A plain copy still passes.
+    made = seal.unwrap(sealed)[1]
+    plain = AIImage.from_bytes(sealed).to_bytes(metadata={"Comment": "a copy"})
+    assert verdict(tmp_path, "a.png", plain, made, key) == "resaved"
 
 
 @pytest.mark.parametrize(
