@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Seals: a post-quantum signature (ML-DSA-87, FIPS 204) over a finished picture, kept
+  inside a PNG and in a file next to any format. `keygen`, `seal` and `verify` commands,
+  `--seal` when drawing, and `kxco_blazon.seal` in Python. Envelopes and key folders
+  are those of `kxco-pq-attest` and `kxco-pq-cli`.
+- `--record` puts a seal's hash on Armature, and `verify --chain` looks it up.
+- `qr` element for QR codes, and `seal` element for a visible mark on sealed pictures.
+
+### Changed
+
+- Building from source needs Rust 1.89, as the libraries used already did.
+
 ## 0.2.0 - 2027-01-01
 
 ### Changed

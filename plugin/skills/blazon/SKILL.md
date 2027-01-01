@@ -79,6 +79,8 @@ which the app covers with its own buttons. Artwork can run to every edge.
 | `polygon` | `points` [[x, y], ...], `color` | `smooth`, `to`, `blur` |
 | `line` | `points`, `color` | `smooth`, `width` (2), `blur` |
 | `image` | `path`, `box` | `fit` (contain, cover), `opacity`, `radius` |
+| `qr` | `text`, `box` | `color` (#000000), `background` (#FFFFFF) |
+| `seal` | `url`, `box` | `label` (Sealed), `color`, `background`, `radius` |
 
 - **Text:** `size` is the largest size you want. The text wraps inside `box` and
   shrinks until it fits, so give each text its own box and leave gaps between
@@ -105,6 +107,8 @@ which the app covers with its own buttons. Artwork can run to every edge.
   `color` to `#00000000`.
 - **Images** are PNG, JPEG or WebP. A logo on a white background needs its background
   removed first.
+- **QR codes** are drawn exactly and keep their own white margin. Keep them dark on
+  light and at least 200 px wide, and put nothing on top.
 - Font and image paths are relative to the scene file. Files outside its folder are
   refused, except fonts in the system's own font folders. Copy what you need next to
   the scene. Add `--allow <folder>` only for a folder the user named.
@@ -116,6 +120,31 @@ Generate long element lists (grids, patterns, charts, illustrations) with a shor
 script rather than by hand. For a figure or an animal, define half of it as flat
 polygons around a centre line, mirror them, and colour the far half a shade darker. A real chart needs real data; label a decorative one as such to the
 user.
+
+## Sealing
+
+A seal is a post-quantum signature (ML-DSA-87) showing which key vouched for a picture
+and that nothing has changed since. Seal only when the user asks, and only with the
+user's own key.
+
+- `python -m kxco_blazon keygen <folder>` makes a key. Ask before making one, never
+  print or copy `secret-key.hex`, and tell the user to back it up.
+- Draw and seal: `python -m kxco_blazon x.scene.json x.png --seal <key folder>`. Add
+  `--title "..."` for one public line that is signed too. To seal a picture that
+  already exists: `python -m kxco_blazon seal x.png --key <key folder>`.
+- Check: `python -m kxco_blazon verify x.png --signer <public-key.hex or fingerprint>`.
+  Without `--signer` it cannot say whose seal it is.
+- `--record` also puts the seal's hash on Armature, KXCO's public ledger. That is
+  permanent and needs a licence, so do it only when the user asks for it.
+- The seal goes inside a PNG and into `x.png.seal.json`. Social media and most editors
+  drop the one inside, so tell the user to keep that file with the original.
+- A copy saved again without loss still passes, but not with a colour profile, EXIF data or
+  an animation added: viewers could show it differently, so it is reported as changed.
+- The `seal` element is a visible mark: a QR code to a page where people can check the
+  picture. `url` is the user's own https address containing `{id}`. It can only be drawn
+  with `--seal`. Ask for the address; never invent one. Make the box about 2.3 times as
+  wide as it is high, and at least 250 px high.
+- A seal does not prove who designed a picture or who owns it. Do not say it does.
 
 ## Making it look good
 

@@ -2,7 +2,7 @@
 name = "kxco-blazon"
 version = "0.2.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
 description = "Draw images from a JSON scene, built for AI coding agents, plus fast image preparation for AI pipelines"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/KnightsbridgeAIQ/kxco-blazon"
@@ -26,6 +26,9 @@ tiny-skia = { version = "0.12", default-features = false, features = ["std", "si
 harfrust = "0.16"
 unicode-bidi = "0.3.18"
 unicode-script = "0.5"
+fips204 = { version = "0.5", default-features = false, features = ["default-rng", "ml-dsa-65", "ml-dsa-87"] }
+sha3 = { version = "0.12", default-features = false }
+qrcodegen = "1.8"
 
 # Unwinding has to stay on: decode and font parsing are guarded by catch_unwind.
 [profile.release]

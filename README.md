@@ -89,6 +89,42 @@ drawing work are all capped, so a hostile scene ends in an error. To serve stran
 still run Blazon with a time and memory limit: the heaviest scenes allowed take around
 half a minute and 1 GB.
 
+## Sealed pictures
+
+A seal proves which key vouched for a picture and that not one byte has changed since.
+It is a post-quantum signature, ML-DSA-87 (NIST FIPS 204), so it is built to hold up
+against quantum computers as well. Sealing and checking work offline and need no
+account.
+
+```bash
+kxco-blazon keygen mykey                                   # once; publish the fingerprint
+kxco-blazon poster.scene.json poster.png --seal mykey      # draw and seal
+kxco-blazon verify poster.png --signer mykey/public-key.hex
+```
+
+```
+GENUINE: exactly the file that was sealed
+```
+
+- The seal travels inside a PNG and is also written to `poster.png.seal.json`. Keep that
+  file: social media and most editors drop the seal inside. It can still prove a copy
+  that was saved again without loss, but not one that was compressed again.
+- A copy must also be plain. One with an animation, a colour profile or gamma, EXIF or XMP
+  data, or anything after the end of the picture is reported as changed, even if its pixels
+  match, because a viewer could show something else. If the picture you seal has any of
+  these, only that exact file passes.
+- Always name the signer you expect. Anyone can seal any picture with their own key.
+- `--record` also puts the seal's SHA-256 on Armature, KXCO's public ledger, which
+  proves that the sealed picture existed by then. `verify --chain` looks it up, through KXCO's
+  server or your own (`--rpc`). Recording needs a registered key and a relay licence:
+  [admin@kxco.ai](mailto:admin@kxco.ai). The picture itself never leaves your machine.
+- A `seal` element draws a visible mark with a QR code to a page of yours. The mark can
+  be copied onto another picture, so that page should show the original.
+- A seal does not prove who designed a picture or who owns it.
+
+Seals are `kxco-pq-attest` version 2 envelopes, so the
+[other KXCO tools](https://www.npmjs.com/package/kxco-pq) can check the signature too.
+
 ## The image library underneath
 
 Scenes are drawn by `AIImage`, which is also useful by itself for preparing images for
@@ -128,7 +164,7 @@ Measure your own machine with `python benchmarks/bench_vs_pillow.py`.
 
 ## Development
 
-Needs Rust 1.85 or later.
+Needs Rust 1.89 or later.
 
 ```bash
 pip install maturin mypy pytest pillow
