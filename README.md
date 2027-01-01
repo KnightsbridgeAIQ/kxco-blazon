@@ -1,6 +1,6 @@
 # KXCO Blazon
 
-![A geometric white fox in front of a terracotta sun, with the words "Describe it. See it drawn."](https://raw.githubusercontent.com/KnightsbridgeAIQ/kxco-blazon/main/docs/banner.png)
+![A coat of arms with a knight's helmet, three stars and the motto "Drawn as written", beside the words "Describe it. See it drawn."](https://raw.githubusercontent.com/KnightsbridgeAIQ/kxco-blazon/main/docs/banner.png)
 
 *Drawn with Blazon.*
 
