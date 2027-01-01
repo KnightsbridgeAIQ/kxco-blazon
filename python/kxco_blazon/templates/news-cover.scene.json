@@ -1,0 +1,14 @@
+{
+  "fields": { "photo": "Picture file, next to the scene", "section": "Section or topic", "headline": "Headline", "credit": "Photo credit" },
+  "size": [1600, 840],
+  "background": "$ink",
+  "elements": [
+    { "type": "image", "path": "{{photo}}", "box": [0, 0, 1600, 840], "fit": "cover" },
+    { "type": "rect", "box": [0, 240, 1600, 280], "color": "$ink@00", "to": "$ink@C8" },
+    { "type": "rect", "box": [0, 520, 1600, 320], "color": "$ink@C8", "to": "$ink@F0" },
+    { "type": "rect", "box": [90, 500, 90, 8], "color": "$accent" },
+    { "type": "text", "text": "{{section}}", "box": [90, 524, 1000, 44], "size": 30, "font": "$heading", "color": "$paper" },
+    { "type": "text", "text": "{{headline}}", "box": [90, 576, 1420, 170], "size": 80, "font": "$heading", "color": "$paper" },
+    { "type": "text", "text": "{{credit}}", "box": [90, 766, 1420, 34], "size": 24, "font": "$body", "color": "$paper" }
+  ]
+}

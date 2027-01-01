@@ -10,6 +10,11 @@
   are those of `kxco-pq-attest` and `kxco-pq-cli`.
 - `--record` puts a seal's hash on Armature, and `verify --chain` looks it up.
 - `qr` element for QR codes, and `seal` element for a visible mark on sealed pictures.
+- Brand kits: a folder with colours, fonts, logo and rules, used with `--brand`. Scenes say
+  `$accent`, `$heading` or `$logo`, and a picture that breaks the rules is refused. Kits
+  can be signed (`brand --sign`, `--brand-signer`).
+- Templates with `{{fields}}`, filled in with `--set`. `new` lists and copies the four
+  that are included.
 
 ### Changed
 

@@ -1,0 +1,18 @@
+{
+  "fields": {
+    "label": { "about": "Short label above the headline", "default": "Announcement" },
+    "headline": "The news in a few words",
+    "detail": "One sentence of detail",
+    "footer": "Date, place or web address"
+  },
+  "size": [1200, 627],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [0, 0, 24, 627], "color": "$accent" },
+    { "type": "text", "text": "{{label}}", "box": [90, 72, 700, 44], "size": 30, "font": "$heading", "color": "$accent" },
+    { "type": "image", "path": "$logo", "box": [930, 60, 190, 76] },
+    { "type": "text", "text": "{{headline}}", "box": [90, 160, 1030, 230], "size": 92, "font": "$heading", "color": "$ink", "valign": "middle" },
+    { "type": "text", "text": "{{detail}}", "box": [90, 418, 1030, 90], "size": 34, "font": "$body", "color": "$ink" },
+    { "type": "text", "text": "{{footer}}", "box": [90, 536, 1030, 40], "size": 28, "font": "$body", "color": "$muted" }
+  ]
+}

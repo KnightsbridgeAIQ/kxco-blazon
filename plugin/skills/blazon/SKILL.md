@@ -121,6 +121,40 @@ script rather than by hand. For a figure or an animal, define half of it as flat
 polygons around a centre line, mirror them, and colour the far half a shade darker. A real chart needs real data; label a decorative one as such to the
 user.
 
+## Brand kits
+
+A brand kit is a folder with a `brand.json` holding an organisation's colours, fonts, logo
+and rules. If the project has one, use it: add `--brand <folder>`, and write `$accent`
+for a colour (`$accent@80` with opacity), `$heading` for a font and `$logo` for an image
+path instead of spelling them out. `python -m kxco_blazon brand <folder>` lists what a kit
+has. Without a kit, `$paper`, `$ink`, `$accent`, `$muted`, `$heading` and `$body` still
+work, with plain values, and elements with path `$logo` are left out.
+
+```json
+{
+  "name": "Example Ltd",
+  "colors": { "paper": "#FFFFFF", "ink": "#101820", "accent": "#0B6E4F", "muted": "#55606B" },
+  "fonts": { "heading": "fonts/Heading.ttf", "body": "sans" },
+  "images": { "logo": "logo.png" },
+  "rules": { "colors": true, "fonts": true, "logo": true, "min_text": 24 }
+}
+```
+
+Use the names above so that the templates fit any kit; others can be added. Take the
+values from the brand's own material, never guess them. With `colors` or `fonts` set,
+nothing outside the kit may be used; with `logo`, every picture must show it. A picture
+that breaks a rule is not drawn, and the message lists every problem: fix the scene, never
+the kit. `brand <folder> --sign <key folder>` signs a kit, and `--brand-signer` refuses one
+that is unsigned or altered.
+
+## Templates
+
+`python -m kxco_blazon new` lists ready-made designs (certificate, quote, announcement,
+news cover) and their fields. `new <name> x.scene.json` copies one to edit. Draw it with
+`--set name="..."` for each field. To make a template, put `{{name}}` in any text and list
+it under a top-level `"fields": { "name": "what goes there" }`. A field with
+`{ "about": "...", "default": "..." }` may be left out.
+
 ## Sealing
 
 A seal is a post-quantum signature (ML-DSA-87) showing which key vouched for a picture

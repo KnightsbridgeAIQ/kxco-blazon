@@ -1,0 +1,13 @@
+{
+  "fields": { "quote": "The words, exactly as said", "who": "Who said them", "role": "What they do" },
+  "size": [1080, 1080],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [0, 0, 1080, 24], "color": "$accent" },
+    { "type": "text", "text": "“{{quote}}”", "box": [90, 130, 900, 620], "size": 84, "font": "$heading", "line_height": 1.08, "color": "$ink", "valign": "middle" },
+    { "type": "rect", "box": [90, 810, 120, 8], "color": "$accent" },
+    { "type": "text", "text": "{{who}}", "box": [90, 845, 620, 56], "size": 42, "font": "$heading", "color": "$ink" },
+    { "type": "text", "text": "{{role}}", "box": [90, 908, 620, 84], "size": 32, "font": "$body", "color": "$muted" },
+    { "type": "image", "path": "$logo", "box": [770, 850, 220, 130] }
+  ]
+}
