@@ -136,6 +136,16 @@ A PDF keeps shapes, letters and QR codes as outlines, sharp at any size. Blazon 
 something stops at the edge instead of running into the bleed. Colours are RGB. A PDF can be
 sealed too, and only that exact file passes: any change, or saving it again, is noticed.
 
+## Animation
+
+```bash
+kxco-blazon post.scene.json post.gif
+```
+
+Elements with an `"enter"` come in one after another, and the last frame is the finished
+picture. The same scene still draws the still. GIF has 255 colours: flat designs keep their
+exact colours, photographs do not.
+
 ## Sealed pictures
 
 A seal proves which key vouched for a picture and that not one byte has changed since.

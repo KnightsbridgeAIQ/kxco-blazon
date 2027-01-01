@@ -210,6 +210,19 @@ shapes and photographs past the edge, into negative coordinates and beyond `size
 says by how many pixels. Keep text well inside. Colours are RGB, which print shops convert.
 Blurred shapes are stored as pixels.
 
+## Animation
+
+Write to a `.gif` and the picture comes together piece by piece. Give elements an `enter`:
+`{"at": 1.0, "take": 0.5, "from": "below"}`, in seconds. `from` is below, above, left, right
+or none, and each part also fades in. The last frame is the finished picture, and other
+formats ignore `enter`, so one scene serves for both.
+
+- `"animation": {"seconds": 6, "loop": true}` beside `elements` sets the length. Without it,
+  the finished picture stays for two and a half seconds.
+- Leave the headline still: many places show only the first frame. Move three to six things,
+  about 0.4 seconds apart, in the order they should be read, and allow time to read the end.
+- A GIF has 255 colours, so photographs look rough. Flat shapes and text stay exact.
+
 ## Many pictures from a table
 
 `python -m kxco_blazon batch x.scene.json people.csv <new folder> --label name` draws one

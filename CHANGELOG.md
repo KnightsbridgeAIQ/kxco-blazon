@@ -22,6 +22,7 @@
   size and `--bleed 3mm` the part that is trimmed off. PDFs can be sealed too.
 - `connect`: a connector (MCP server) for chat apps that cannot run commands. It works in one
   folder, and can draw with a brand kit and seal every picture.
+- Animated GIFs: elements with an `enter` arrive one after another.
 - `batch` draws a picture for each row of a CSV file, seals each, writes a page for checking
   it (`--pages`), and puts one record on Armature for all of them (`--record`).
 

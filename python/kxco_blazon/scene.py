@@ -16,12 +16,13 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import groupby
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 import numpy as np
 
-from . import AIImage, Align, _core, chart, measure_text, missing_characters, pdf
+from . import AIImage, Align, _core, chart, measure_text, missing_characters, motion, pdf
 from .brand import PLAIN, SKIP, Brand, BrandError
 
 __all__ = ["Rendered", "SceneError", "render"]
@@ -45,6 +46,7 @@ CLEAR = (0, 0, 0, 0)
 
 Box = tuple[float, float, float, float]
 RGBA = tuple[int, int, int, int]
+_T = TypeVar("_T")
 
 
 class SceneError(ValueError):
@@ -60,6 +62,8 @@ class Rendered:
     layout: list[str] = field(default_factory=list)
     #: The same picture as a PDF file, if a paper size was given.
     pdf: bytes | None = None
+    #: The picture coming together, as an animated GIF, if asked for.
+    gif: bytes | None = None
 
 
 REQUIRED: dict[str, tuple[str, ...]] = {
@@ -141,7 +145,7 @@ class _Element:
         for key in required:
             if key not in self.raw:
                 raise self.fail(f"missing {key!r}")
-        known = {"type", "note", "id", *required, *optional}
+        known = {"type", "note", "id", "enter", *required, *optional}
         for key in self.raw:
             if key not in known:
                 close = difflib.get_close_matches(str(key), known, 1)
@@ -252,6 +256,24 @@ class _Renderer:
         self.inks: list[_Ink] = []
         self.sizes: list[tuple[str, float]] = []
         self.work = self.letters = self.labels = self.corners = 0
+
+    def draw(self, el: _Element) -> None:
+        drawers: dict[str, Callable[[_Element], None]] = {
+            "text": self.text,
+            "pills": self.pills,
+            "rect": self.rect,
+            "circle": self.circle,
+            "star": self.star,
+            "polygon": self.polygon,
+            "line": self.line,
+            "image": self.picture,
+            "qr": self.qr,
+            "seal": self.seal,
+            "bars": self.bars,
+            "lines": self.lines,
+            "table": self.table,
+        }
+        drawers[el.raw["type"]](el)
 
     def spend(self, el: _Element, region: int = 0) -> None:
         """Count one pass over the picture, and ``region`` pixels on top of it."""
@@ -949,6 +971,53 @@ def _background(top: _Element, width: int, height: int, page: pdf.Page | None) -
     return image.to_rgb() if opaque else image
 
 
+def _motion(el: _Element, key: str, read: Callable[[Any], _T]) -> _T | None:
+    if el.raw.get(key) is None:
+        return None
+    try:
+        return read(el.raw[key])
+    except motion.MotionError as e:
+        raise el.fail(str(e)) from None
+
+
+def _film(
+    r: _Renderer,
+    backdrop: AIImage,
+    parts: Sequence[tuple[_Element, motion.Entrance | None]],
+    plan: motion.Plan,
+) -> bytes:
+    """Draw each moving element on its own, and those between them together."""
+    moving = sum(enter is not None for _, enter in parts)
+    if backdrop.width * backdrop.height > motion.MAX_PIXELS:
+        raise motion.MotionError(
+            f"an animation goes up to {motion.MAX_PIXELS} pixels; "
+            f"this is {backdrop.width}x{backdrop.height}"
+        )
+    if moving > motion.MAX_MOVING:
+        raise motion.MotionError(f"at most {motion.MAX_MOVING} elements can move, got {moving}")
+    if not moving:
+        r.out.warnings.append("scene: nothing moves; give elements an 'enter'")
+    words = [enter for el, enter in parts if el.raw["type"] in ("text", "pills")]
+    if words and all(words):
+        r.out.warnings.append(
+            "scene: the first frame has no text, and many places show only that frame; "
+            "leave the most important text without 'enter'"
+        )
+    clear = AIImage.new(backdrop.width, backdrop.height, CLEAR)
+    layers: list[motion.Layer] = []
+    for enter, run in groupby(parts, key=lambda part: part[1] and id(part[0])):
+        brush = _Renderer(clear, Path(r.base), r.folders[1:], r.seal_id)
+        brush.work = r.work
+        for el, when in run:
+            brush.spend(el, backdrop.width * backdrop.height * 4)
+            brush.draw(el)
+        r.work = brush.work
+        layer = motion.Layer.cut(brush.image, when)
+        if layer:
+            layers.append(layer)
+    return motion.film(backdrop, layers, plan)
+
+
 def render(
     scene: Mapping[str, Any],
     *,
@@ -958,6 +1027,7 @@ def render(
     seal_id: str | None = None,
     brand: Brand | None = None,
     paper: pdf.Paper | None = None,
+    animate: bool = False,
 ) -> Rendered:
     """Draw a scene. Font and picture paths are relative to ``base``.
 
@@ -967,7 +1037,8 @@ def render(
     ``seal_id`` is the id a "seal" element shows; pass the same one to
     :func:`kxco_blazon.seal.seal` afterwards.
     ``brand`` supplies what ``$`` names stand for, and its rules are enforced.
-    ``paper`` also makes the picture a PDF, in the result's ``pdf``.
+    ``paper`` also makes the picture a PDF, in the result's ``pdf``, and ``animate`` an
+    animated GIF, in its ``gif``.
 
     Raises :class:`SceneError` if the scene is malformed. Anything that can be
     drawn but looks wrong is listed in the result's ``warnings`` instead.
@@ -977,7 +1048,7 @@ def render(
         raise top.fail("this is a template; fill it in first (--set name=value)")
     if "versions" in scene:
         raise top.fail("the scene has several versions; pick one with template.versions()")
-    top.check_keys(("size", "background", "elements"), ())
+    top.check_keys(("size", "background", "elements"), ("animation",))
     width, height = (round(v) for v in top.numbers("size", 2))
     if not (1 <= width <= MAX_SIDE and 1 <= height <= MAX_SIDE):
         raise top.fail(f"'size' is [width, height], each from 1 to {MAX_SIDE}")
@@ -1002,7 +1073,7 @@ def render(
         page = pdf.Page(width, height, paper) if paper else None
     except ValueError as e:
         raise top.fail(str(e)) from None
-    if paper and flatten is None:
+    if (paper or animate) and flatten is None:
         flatten = (255, 255, 255)
     image = _background(top, width, height, page)
     clear = flatten is not None and image.channels == 4
@@ -1012,32 +1083,20 @@ def render(
             "background: this format has no transparency, so it was filled in; "
             "use PNG or WebP to keep it"
         )
-    draw: dict[str, Callable[[_Element], None]] = {
-        "text": r.text,
-        "pills": r.pills,
-        "rect": r.rect,
-        "circle": r.circle,
-        "star": r.star,
-        "polygon": r.polygon,
-        "line": r.line,
-        "image": r.picture,
-        "qr": r.qr,
-        "seal": r.seal,
-        "bars": r.bars,
-        "lines": r.lines,
-        "table": r.table,
-    }
+    plan = _motion(top, "animation", motion.Plan.read) or motion.Plan()
+    backdrop, parts = r.image, list[tuple[_Element, motion.Entrance | None]]()
     for i, raw in enumerate(elements):
         if raw is SKIP:
             continue
         el = _Element(raw, f"elements[{i}]")
         kind = el.string("type", "")
-        if kind not in draw:
-            raise el.fail(f"unknown type {kind!r}; use one of {', '.join(draw)}")
+        if kind not in REQUIRED:
+            raise el.fail(f"unknown type {kind!r}; use one of {', '.join(REQUIRED)}")
         note = raw.get("note")
         el.where = f"elements[{i}] ({kind}{', ' + _short(str(note)) if note else ''})"
         el.check_keys(REQUIRED[kind], OPTIONAL[kind])
-        draw[kind](el)
+        parts.append((el, _motion(el, "enter", motion.Entrance.read)))
+        r.draw(el)
     smallest = float(kit.rules.get("min_text", 0))
     for name, size in r.sizes:
         if size < smallest:
@@ -1050,4 +1109,9 @@ def render(
     if page:
         r.check_bleed()
         r.out.pdf = page.to_bytes()
+    if animate:
+        try:
+            r.out.gif = _film(r, backdrop, parts, plan)
+        except motion.MotionError as e:
+            raise top.fail(str(e)) from None
     return r.out

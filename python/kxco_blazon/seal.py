@@ -330,7 +330,9 @@ def _format(data: bytes) -> str:
         return "webp"
     if data.startswith(b"%PDF-"):
         return "pdf"
-    raise SealError("not a PNG, JPEG, WebP or PDF file")
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    raise SealError("not a PNG, JPEG, WebP, PDF or GIF file")
 
 
 def _pixels(data: bytes) -> tuple[int, int, str]:
@@ -407,7 +409,7 @@ def seal(
     seal_id: str | None = None,
     record: Record | None = None,
 ) -> dict[str, Any]:
-    """Seal a finished PNG, JPEG, WebP or PDF file, given as bytes.
+    """Seal a finished PNG, JPEG, WebP, PDF or GIF file, given as bytes.
 
     ``title`` is signed and public. ``record`` also puts the seal's hash on a
     public ledger, see :meth:`kxco_blazon.chain.Chain.record`. Store the result
@@ -419,7 +421,7 @@ def seal(
     bare, _ = unwrap(data)
     kind = _format(bare)
     image: dict[str, Any] = {"format": kind, "sha256": hashlib.sha256(bare).hexdigest()}
-    if kind != "pdf":
+    if kind not in ("pdf", "gif"):  # those are judged as whole files only
         image["width"], image["height"], pixels = _pixels(bare)
         if _plain(bare):
             # Otherwise a copy without, say, the colour profile would pass for the original.

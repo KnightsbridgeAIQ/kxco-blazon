@@ -5,6 +5,7 @@ mod codec;
 mod draw;
 mod error;
 mod meta;
+mod motion;
 mod ops;
 mod pq;
 mod text;
@@ -654,10 +655,49 @@ fn qr_modules<'py>(py: Python<'py>, text: &str) -> PyResult<(i32, Bound<'py, PyB
     Ok((side, PyBytes::new(py, &dark)))
 }
 
+/// Writes an animated GIF, one frame at a time.
+#[pyclass(module = "kxco_blazon._core")]
+struct Movie {
+    inner: Option<motion::Movie>,
+}
+
+#[pymethods]
+impl Movie {
+    /// `samples` are frames that between them show every colour.
+    #[new]
+    #[pyo3(signature = (samples, forever = true))]
+    fn new(py: Python<'_>, samples: Vec<Py<AIImage>>, forever: bool) -> PyResult<Self> {
+        let held: Vec<Arc<Pixels>> = samples.iter().map(|s| s.get().px.clone()).collect();
+        let inner = py.detach(|| {
+            let all: Vec<&Pixels> = held.iter().map(Arc::as_ref).collect();
+            motion::Movie::new(&all, forever)
+        })?;
+        Ok(Self { inner: Some(inner) })
+    }
+
+    /// Show `image` for `hold` hundredths of a second.
+    fn add(&mut self, py: Python<'_>, image: &AIImage, hold: u16) -> PyResult<()> {
+        let px = image.px.clone();
+        let inner = self.inner.as_mut().ok_or_else(finished)?;
+        Ok(py.detach(|| inner.add(&px, hold))?)
+    }
+
+    /// The finished file. Nothing can be added afterwards.
+    fn finish<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let inner = self.inner.take().ok_or_else(finished)?;
+        Ok(PyBytes::new(py, &inner.finish()?))
+    }
+}
+
+fn finished() -> Error {
+    Error::invalid("the animation is already finished")
+}
+
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_class::<AIImage>()?;
+    m.add_class::<Movie>()?;
     m.add_function(wrap_pyfunction!(batch_resize, m)?)?;
     m.add_function(wrap_pyfunction!(batch_to_numpy, m)?)?;
     m.add_function(wrap_pyfunction!(batch_to_nchw, m)?)?;
