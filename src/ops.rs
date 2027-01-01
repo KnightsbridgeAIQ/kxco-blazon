@@ -230,7 +230,7 @@ pub fn blur(src: &Pixels, sigma: f32) -> Result<Pixels> {
     let mut out = Pixels::blank(src.width, src.height, ch)?;
     let mut alpha = Vec::new();
     if ch == 4 {
-        for (d, s) in a.iter_mut().zip(src.data.chunks_exact(4)) {
+        for (d, s) in a.iter_mut().zip(src.data.as_chunks::<4>().0) {
             *d = f32::from(s[3]);
         }
         smooth(&mut a);
@@ -374,7 +374,7 @@ pub fn to_rgb(src: &Pixels, background: Option<[u8; 3]>) -> Result<Pixels> {
         .as_chunks_mut::<3>()
         .0
         .iter_mut()
-        .zip(src.data.chunks_exact(4))
+        .zip(src.data.as_chunks::<4>().0)
     {
         match background {
             None => d.copy_from_slice(&s[..3]),
