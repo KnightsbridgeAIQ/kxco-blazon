@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeAlias, final
 import numpy as np
 
 from . import _core
+from ._core import AIImage as _CoreImage
 from ._core import __version__
 
 if TYPE_CHECKING:
@@ -123,10 +124,10 @@ class AIImage:
     """
 
     __slots__ = ("_core",)
-    _core: _core.AIImage
+    _core: _CoreImage
 
-    def __init__(self, core: _core.AIImage) -> None:
-        if not isinstance(core, _core.AIImage):
+    def __init__(self, core: _CoreImage) -> None:
+        if not isinstance(core, _CoreImage):
             raise TypeError("use AIImage.open(), from_bytes(), from_numpy() or from_pil()")
         self._core = core
 
