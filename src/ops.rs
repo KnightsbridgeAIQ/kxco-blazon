@@ -234,7 +234,7 @@ pub fn blur(src: &Pixels, sigma: f32) -> Result<Pixels> {
             *d = f32::from(s[3]);
         }
         smooth(&mut a);
-        for (d, s) in out.data.chunks_exact_mut(4).zip(&a) {
+        for (d, s) in out.data.as_chunks_mut::<4>().0.iter_mut().zip(&a) {
             d[3] = s.round() as u8;
         }
         alpha = std::mem::replace(&mut a, try_zeroed(Some(count))?);
@@ -369,7 +369,13 @@ pub fn to_rgb(src: &Pixels, background: Option<[u8; 3]>) -> Result<Pixels> {
         return Ok(src.clone());
     }
     let mut out = Pixels::blank(src.width, src.height, 3)?;
-    for (d, s) in out.data.chunks_exact_mut(3).zip(src.data.chunks_exact(4)) {
+    for (d, s) in out
+        .data
+        .as_chunks_mut::<3>()
+        .0
+        .iter_mut()
+        .zip(src.data.chunks_exact(4))
+    {
         match background {
             None => d.copy_from_slice(&s[..3]),
             Some(bg) => {

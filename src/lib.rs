@@ -6,6 +6,7 @@ mod draw;
 mod error;
 mod meta;
 mod ops;
+mod pq;
 mod text;
 
 use std::borrow::Cow;
@@ -582,6 +583,50 @@ fn missing_characters(py: Python<'_>, text: &str, font: Option<PathBuf>) -> PyRe
     Ok(py.detach(|| text::missing(text, font.as_deref()))?)
 }
 
+/// A new ML-DSA-87 key pair, `(secret, public)`.
+#[pyfunction]
+fn mldsa_keygen(py: Python<'_>) -> PyResult<(Bound<'_, PyBytes>, Bound<'_, PyBytes>)> {
+    let (secret, public) = py.detach(pq::keygen)?;
+    Ok((PyBytes::new(py, &secret), PyBytes::new(py, &public)))
+}
+
+#[pyfunction]
+fn mldsa_public_key<'py>(py: Python<'py>, secret: &[u8]) -> PyResult<Bound<'py, PyBytes>> {
+    Ok(PyBytes::new(py, &pq::public_key(secret)?))
+}
+
+#[pyfunction]
+fn mldsa_sign<'py>(
+    py: Python<'py>,
+    secret: &[u8],
+    message: &[u8],
+) -> PyResult<Bound<'py, PyBytes>> {
+    Ok(PyBytes::new(py, &pq::sign(secret, message)?))
+}
+
+#[pyfunction]
+fn mldsa_verify(public: &[u8], message: &[u8], signature: &[u8]) -> bool {
+    pq::verify(public, message, signature)
+}
+
+#[pyfunction]
+fn keccak256<'py>(py: Python<'py>, data: &[u8]) -> Bound<'py, PyBytes> {
+    PyBytes::new(py, &pq::keccak256(data))
+}
+
+/// A QR code as `(side, modules)`, one byte a module, 1 for dark, row by row.
+#[pyfunction]
+fn qr_modules<'py>(py: Python<'py>, text: &str) -> PyResult<(i32, Bound<'py, PyBytes>)> {
+    let code = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium)
+        .map_err(|_| Error::invalid("too much text for a QR code"))?;
+    let side = code.size();
+    let dark: Vec<u8> = (0..side)
+        .flat_map(|y| (0..side).map(move |x| (x, y)))
+        .map(|(x, y)| u8::from(code.get_module(x, y)))
+        .collect();
+    Ok((side, PyBytes::new(py, &dark)))
+}
+
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
@@ -593,5 +638,11 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(plan_bucket, m)?)?;
     m.add_function(wrap_pyfunction!(measure_text, m)?)?;
     m.add_function(wrap_pyfunction!(missing_characters, m)?)?;
+    m.add_function(wrap_pyfunction!(mldsa_keygen, m)?)?;
+    m.add_function(wrap_pyfunction!(mldsa_public_key, m)?)?;
+    m.add_function(wrap_pyfunction!(mldsa_sign, m)?)?;
+    m.add_function(wrap_pyfunction!(mldsa_verify, m)?)?;
+    m.add_function(wrap_pyfunction!(keccak256, m)?)?;
+    m.add_function(wrap_pyfunction!(qr_modules, m)?)?;
     Ok(())
 }

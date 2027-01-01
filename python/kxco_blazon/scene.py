@@ -21,7 +21,7 @@ from typing import Any, cast
 
 import numpy as np
 
-from . import AIImage, Align, measure_text, missing_characters
+from . import AIImage, Align, _core, measure_text, missing_characters
 
 __all__ = ["Rendered", "SceneError", "render"]
 
@@ -68,6 +68,8 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "polygon": ("points", "color"),
     "line": ("points", "color"),
     "image": ("path", "box"),
+    "qr": ("text", "box"),
+    "seal": ("url", "box"),
 }
 OPTIONAL: dict[str, tuple[str, ...]] = {
     "text": ("font", "align", "valign", "line_height", "tracking"),
@@ -78,6 +80,8 @@ OPTIONAL: dict[str, tuple[str, ...]] = {
     "polygon": ("smooth", "to", "blur"),
     "line": ("smooth", "width", "blur"),
     "image": ("fit", "opacity", "radius"),
+    "qr": ("color", "background"),
+    "seal": ("color", "background", "label", "radius"),
 }
 
 
@@ -188,8 +192,8 @@ class _Element:
             raise self.fail(f"{key!r} must be one of {', '.join(options)}; got {_repr.repr(value)}")
         return value
 
-    def color(self, key: str) -> RGBA:
-        value = self.string(key)
+    def color(self, key: str, default: str | None = None) -> RGBA:
+        value = self.string(key, default)
         digits = value.removeprefix("#")
         try:
             if len(digits) not in (6, 8) or not value.startswith("#"):
@@ -218,8 +222,9 @@ _Draw = Callable[[AIImage, RGBA, int, int, float], AIImage]
 
 
 class _Renderer:
-    def __init__(self, image: AIImage, base: Path, allow: Sequence[str | Path] = ()) -> None:
+    def __init__(self, image: AIImage, base: Path, allow: Sequence[str | Path] = (), seal_id: str | None = None) -> None:
         self.image = image
+        self.seal_id = seal_id
         self.base = os.path.abspath(base)
         self.folders = [self.base, *(os.path.abspath(a) for a in allow)]
         self.out = Rendered(image)
@@ -452,6 +457,88 @@ class _Renderer:
             return
         self.shapes.append((el.where, (x, y, src.width, src.height)))
         self.image = self.image.alpha_composite(src, x, y)
+
+    def qr(self, el: _Element) -> None:
+        x, y, w, h = el.box()
+        text = el.string("text")
+        dark, light = el.color("color", "#000000"), el.color("background", "#FFFFFF")
+        if not text:
+            raise el.fail("'text' is empty")
+        if dark[3] < 255 or light[3] < 255:
+            raise el.fail("a QR code needs solid colours")
+        self.count(el, text)
+        try:
+            side, modules = _core.qr_modules(text)
+        except ValueError as e:
+            raise el.fail(str(e)) from None
+        # Four modules of margin on each side are part of the standard.
+        cells = side + 8
+        scale = int(min(w, h)) // cells
+        if scale < 1:
+            raise el.fail(f"'box' is too small for this QR code, which needs {cells} px a side")
+        if min(w, h) > MAX_SIDE:
+            raise el.fail("'box' is too large")
+        if scale < 3:
+            self.out.warnings.append(
+                f"{el.where}: its squares are only {scale} px, too fine for many phones; "
+                f"make the box at least {cells * 3} px or shorten the text"
+            )
+        a, b = (_luminance(np.array(c[:3], np.float64)) for c in (dark, light))
+        if (b + 0.05) / (a + 0.05) < 4:
+            self.out.warnings.append(
+                f"{el.where}: phones need a dark 'color' on a much lighter 'background'"
+            )
+        grid = np.pad(np.frombuffer(modules, np.uint8).reshape(side, side), 4)
+        grid = grid.repeat(scale, 0).repeat(scale, 1)
+        pixels = np.where(grid[..., None] == 1, np.uint8(dark[:3]), np.uint8(light[:3]))
+        size = cells * scale
+        left, top = round(x + (w - size) / 2), round(y + (h - size) / 2)
+        if left < 0 or top < 0 or left + size > self.image.width or top + size > self.image.height:
+            self.out.warnings.append(f"{el.where}: runs off the edge, so it will not scan")
+        self.spend(el, size * size * 4)
+        self.image = self.image.alpha_composite(AIImage.from_numpy(pixels), left, top)
+        bounds = (float(left), float(top), float(size), float(size))
+        self.shapes.append((el.where, bounds))
+        l, t, r, b_ = self.region(bounds, 0)
+        if l < r and t < b_:
+            step = math.ceil(size / 200)
+            where = slice(t, b_, step), slice(l, r, step)
+            shown = self.image.to_numpy(copy=False)[where]
+            mask = np.ones(shown.shape[:2], bool)
+            self.inks.append(_Ink(el.where, bounds, len(self.shapes), where, mask, shown[mask]))
+
+    def seal(self, el: _Element) -> None:
+        """A visible mark that leads to the page where the seal can be checked."""
+        x, y, w, h = el.box()
+        url = el.string("url")
+        if "{id}" not in url or not url.startswith("https://"):
+            raise el.fail("'url' must be an https address containing {id}")
+        if self.seal_id is None:
+            raise el.fail("this mark says the picture is sealed; draw it with --seal")
+        color = el.string("color", "#14181F")
+        background = el.string("background", "#FFFFFF")
+        label = el.string("label", "Sealed")
+        pad = h * 0.08
+
+        def part(kind: str, **keys: Any) -> _Element:
+            sub = _Element(keys, el.where)
+            sub.check_keys(REQUIRED[kind], OPTIONAL[kind])
+            return sub
+
+        radius = el.number("radius", h * 0.08, low=0)
+        self.rect(part("rect", box=[x, y, w, h], color=background, radius=radius))
+        side = min(w, h) - 2 * pad
+        text = url.replace("{id}", self.seal_id)
+        code = [x + pad, y + pad, side, side]
+        self.qr(part("qr", text=text, box=code, color=color, background=background))
+        left, room = x + pad + side, w - side - 3 * pad
+        if room < h * 0.5:
+            return
+        words = {"color": color, "box": [left, y + h * 0.2, room, h * 0.34]}
+        self.text(part("text", text=label, font="bold", size=h * 0.24, valign="bottom", **words))
+        words["box"] = [left, y + h * 0.56, room, h * 0.2]
+        spaced = f"{self.seal_id[:8]} {self.seal_id[8:]}".strip()
+        self.text(part("text", text=spaced, font="mono", size=h * 0.13, **words))
 
     # Text
 
@@ -753,12 +840,15 @@ def render(
     base: str | Path = ".",
     allow: Sequence[str | Path] = (),
     flatten: tuple[int, int, int] | None = None,
+    seal_id: str | None = None,
 ) -> Rendered:
     """Draw a scene. Font and picture paths are relative to ``base``.
 
     Files outside ``base`` are refused, except in the folders listed in ``allow``
     and, for fonts, the system's own font folders. ``flatten`` is the colour to
     put behind a transparent background, for formats that have no transparency.
+    ``seal_id`` is the id a "seal" element shows; pass the same one to
+    :func:`kxco_blazon.seal.seal` afterwards.
 
     Raises :class:`SceneError` if the scene is malformed. Anything that can be
     drawn but looks wrong is listed in the result's ``warnings`` instead.
@@ -778,7 +868,7 @@ def render(
 
     image = _background(top, width, height)
     clear = flatten is not None and image.channels == 4
-    r = _Renderer(image.to_rgb(flatten) if clear else image, Path(base), allow)
+    r = _Renderer(image.to_rgb(flatten) if clear else image, Path(base), allow, seal_id)
     if clear:
         r.out.warnings.append(
             "background: this format has no transparency, so it was filled in; "
@@ -793,6 +883,8 @@ def render(
         "polygon": r.polygon,
         "line": r.line,
         "image": r.picture,
+        "qr": r.qr,
+        "seal": r.seal,
     }
     for i, raw in enumerate(elements):
         el = _Element(raw, f"elements[{i}]")
