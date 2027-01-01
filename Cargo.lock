@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "kxco-blazon"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "color_quant",
  "fast_image_resize",

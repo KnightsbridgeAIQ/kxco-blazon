@@ -1,6 +1,6 @@
 [package]
 name = "kxco-blazon"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.89"
 description = "Draw images from a JSON scene, built for AI coding agents, plus fast image preparation for AI pipelines"
