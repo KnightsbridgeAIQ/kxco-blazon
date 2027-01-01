@@ -206,6 +206,118 @@ def read(raw: bytes | str) -> dict[str, Any]:
     return value
 
 
+# Files that look the same everywhere. Pixels are compared as our own decoder reads
+# them, so a file may only count as a copy if it holds nothing that could make another
+# program show something else: no animation, colour information, rotation or leftovers.
+# These are lists of what is allowed. Whatever they do not name is refused.
+
+#: The keywords the PNG specification lists. Others can hold EXIF, XMP or a colour
+#: profile, and some programs act on those.
+TEXT = {
+    *(b"Title", b"Author", b"Description", b"Copyright", b"Creation Time"),
+    *(b"Software", b"Disclaimer", b"Warning", b"Source", b"Comment"),
+}
+_NOTE = rb"(?:tEXt|zTXt|iTXt|tIME)*"
+_PNG_ORDER = re.compile(
+    rb"IHDR" + _NOTE + rb"(?:PLTE)?" + _NOTE + rb"(?:tRNS)?" + _NOTE + rb"(?:IDAT)+" + _NOTE + rb"IEND"
+)
+
+
+def _plain(data: bytes) -> bool:
+    """Whether every program shows this file the way our decoder reads it."""
+    # PDF readers also open a file that has a PDF inside, such as in a note.
+    if b"%PDF-" in data:
+        return False
+    try:
+        check = {"png": _plain_png, "jpeg": _plain_jpeg, "webp": _plain_webp}.get(_format(data))
+        return check is not None and check(data)
+    except (IndexError, ValueError, struct.error):
+        return False  # cut short
+
+
+def _plain_png(data: bytes) -> bool:
+    order, at, depth, colour, palette = b"", 8, 0, 0, 0
+    while at < len(data):
+        size, kind = struct.unpack(">I4s", data[at : at + 8])
+        body, end = data[at + 8 : at + 8 + size], at + 12 + size
+        if zlib.crc32(data[at + 4 : end - 4]) != struct.unpack(">I", data[end - 4 : end])[0]:
+            return False
+        order += kind
+        if kind == b"IHDR":
+            depth, colour = body[8], body[9]
+            # Programs differ in how they bring 16 bits down to 8.
+            if depth > 8:
+                return False
+        elif kind == b"PLTE":
+            palette = size // 3
+        elif kind == b"tRNS":
+            # A faulty one is ignored by some programs and used by others.
+            if colour == 3:
+                good = 1 <= size <= palette
+            else:
+                good = size == {0: 2, 2: 6}.get(colour) and all(
+                    v < 1 << depth for (v,) in struct.iter_unpack(">H", body)
+                )
+            if not good:
+                return False
+        elif kind in (b"tEXt", b"zTXt", b"iTXt") and body.split(b"\0")[0] not in TEXT:
+            return False
+        at = end
+    return _PNG_ORDER.fullmatch(order) is not None
+
+
+def _plain_webp(data: bytes) -> bool:
+    if struct.unpack("<I", data[4:8])[0] != len(data) - 8:
+        return False
+    kinds, at, flags = b"", 12, 0
+    while at < len(data):
+        kind, size = struct.unpack("<4sI", data[at : at + 8])
+        if kind == b"VP8X":
+            flags = data[at + 8]
+        kinds += kind
+        at += 8 + size + (size & 1)
+    # The long form is only needed for transparency (0x10) in a lossy picture.
+    short = kinds in (b"VP8L", b"VP8 ")
+    return at == len(data) and (short or (kinds == b"VP8XALPHVP8 " and flags == 0x10))
+
+
+def _plain_jpeg(data: bytes) -> bool:
+    # JFIF settles how the colours are stored. Square dots, and no thumbnail.
+    if data[2:11] != b"\xff\xe0\0\x10JFIF\0" or data[14:16] != data[16:18] or any(data[18:20]):
+        return False
+    at, parts, restart = 20, 0, False
+    left: dict[tuple[int, int], int] = {}  # bits still to come for each coefficient
+    while data[at] == 0xFF:
+        kind = data[at + 1]
+        if kind == 0xD9:
+            whole = len(left) == 64 * parts > 0 and not any(left.values())
+            return whole and at + 2 == len(data)
+        end = at + 2 + struct.unpack(">H", data[at + 2 : at + 4])[0]
+        body = data[at + 4 : end]
+        if kind in (0xC0, 0xC1, 0xC2) and not parts:
+            parts = body[5]
+            if body[0] != 8 or parts not in (1, 3) or list(body[6::3]) != list(range(1, parts + 1)):
+                return False
+        elif kind == 0xDA and parts:
+            # No part may be sent twice: programs differ in which one they keep.
+            names, (first, final, bits) = body[1:-3:2], body[-3:]
+            high, low = bits >> 4, bits & 15
+            for spot in ((name, n) for name in names for n in range(first, final + 1)):
+                if left.get(spot, 0) != high or (spot in left) != (high > 0) or 0 < high != low + 1:
+                    return False
+                left[spot] = low
+            marker = re.compile(rb"\xff[^\0\xd0-\xd7]" if restart else rb"\xff[^\0]").search(data, end)
+            if marker is None:
+                return False
+            end = marker.start()
+        elif kind == 0xDD and not left:
+            restart = any(body)
+        elif not (kind in (0xC4, 0xFE) or (kind == 0xDB and not left)):
+            return False  # tables and comments are all that may be left
+        at = end
+    return False
+
+
 # Sealing
 
 
@@ -223,6 +335,9 @@ def _format(data: bytes) -> str:
 
 def _pixels(data: bytes) -> tuple[int, int, str]:
     """Size and a hash of what is seen, which survives saving without loss."""
+    if data[8:16] == b"WEBPVP8L" and len(data) > 24:
+        # A WebP can say it has no transparency and have some. Browsers show it.
+        data = data[:24] + bytes([data[24] | 0x10]) + data[25:]
     image = AIImage.from_bytes(data, max_pixels=MAX_PIXELS)
     arr = image.to_numpy(copy=False)
     digest = hashlib.sha256(f"kxco-pixels/1 {image.width}x{image.height}\n".encode())
@@ -297,12 +412,18 @@ def seal(
     ``title`` is signed and public. ``record`` also puts the seal's hash on a
     public ledger, see :meth:`kxco_blazon.chain.Chain.record`. Store the result
     next to the picture, and inside it with :func:`wrap` if it is a PNG.
+
+    Only this very file will pass if it holds an animation, a colour profile, EXIF
+    data or anything else that can change how it is shown.
     """
     bare, _ = unwrap(data)
     kind = _format(bare)
     image: dict[str, Any] = {"format": kind, "sha256": hashlib.sha256(bare).hexdigest()}
     if kind != "pdf":
-        image["width"], image["height"], image["pixels"] = _pixels(bare)
+        image["width"], image["height"], pixels = _pixels(bare)
+        if _plain(bare):
+            # Otherwise a copy without, say, the colour profile would pass for the original.
+            image["pixels"] = pixels
     if title is not None and (len(title) > 200 or not title.isprintable()):
         raise SealError("'title' is one line of up to 200 characters")
     payload = {
@@ -353,9 +474,10 @@ Status = Literal["genuine", "resaved", "changed", "forged", "unsealed"]
 class Verdict:
     """What a seal proves about a picture.
 
-    ``genuine``: the very file that was sealed. ``resaved``: another file showing
-    the same pixels. ``changed``: not the picture that was sealed. ``forged``: the
-    signature is wrong. ``unsealed``: there is no seal.
+    ``genuine``: the very file that was sealed. ``resaved``: another file with the
+    same pixels and nothing in it that could make a viewer show something else.
+    ``changed``: neither of those. ``forged``: the signature is wrong. ``unsealed``:
+    there is no seal.
     """
 
     status: Status
@@ -445,11 +567,13 @@ def verify(
         anchor or None,
         recorded,
     )
-    if hashlib.sha256(bare).hexdigest() == image.get("sha256"):
+    if inside is not None and not data.startswith(bare[: _split(data)[2]]):
+        pass  # the seal was moved: among the image data, it makes programs stop drawing
+    elif hashlib.sha256(bare).hexdigest() == image.get("sha256"):
         verdict.status = "genuine"
     else:
         try:
-            if _pixels(bare)[2] == image.get("pixels"):
+            if _plain(bare) and _pixels(bare)[2] == image.get("pixels"):
                 verdict.status = "resaved"
         except ValueError:
             pass  # not readable as a picture any more, so certainly changed
