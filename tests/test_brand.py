@@ -157,6 +157,7 @@ LONG = {
     "section": "Science",
     "credit": "Photo: Example Agency",
     "photo": "photo.png",
+    "check": "https://example.com/check/{id}",
 }
 
 
@@ -165,9 +166,11 @@ def test_included_templates_draw_cleanly(tmp_path: Path, name: str) -> None:
     AIImage.gradient(800, 420, (255, 255, 255), (230, 220, 200)).save(tmp_path / "photo.png")
     scene = template.load(name)
     filled = template.fill(scene, {k: LONG[k] for k in template.fields(scene)})
-    assert render(filled, base=tmp_path).warnings == []
     kit = Brand.load(write(tmp_path / "kit"))
-    assert render(filled, base=tmp_path, brand=kit).warnings == []
+    for size, version in template.versions(filled).items():
+        for brand in (None, kit):
+            out = render(version, base=tmp_path, brand=brand, seal_id="0123456789abcdef")
+            assert out.warnings == [], size
 
 
 def test_filling_in() -> None:

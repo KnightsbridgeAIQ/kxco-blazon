@@ -138,6 +138,17 @@ GENUINE: exactly the file that was sealed
 Seals are `kxco-pq-attest` version 2 envelopes, so the
 [other KXCO tools](https://www.npmjs.com/package/kxco-pq) can check the signature too.
 
+### Certificates in bulk
+
+```bash
+kxco-blazon new sealed-certificate award.scene.json
+kxco-blazon batch award.scene.json people.csv awards --label name --seal mykey --pages
+```
+
+Each row of the table becomes a sealed picture with its own QR code, and `--pages` writes
+the web page each code leads to, ready for your site. `--record` adds one Armature record
+for the whole batch, and every picture can still be checked alone.
+
 ## The image library underneath
 
 Scenes are drawn by `AIImage`, which is also useful by itself for preparing images for

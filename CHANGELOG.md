@@ -13,8 +13,11 @@
 - Brand kits: a folder with colours, fonts, logo and rules, used with `--brand`. Scenes say
   `$accent`, `$heading` or `$logo`, and a picture that breaks the rules is refused. Kits
   can be signed (`brand --sign`, `--brand-signer`).
-- Templates with `{{fields}}`, filled in with `--set`. `new` lists and copies the four
+- Templates with `{{fields}}`, filled in with `--set`. `new` lists and copies the five
   that are included.
+- `versions`: one scene in several sizes, each with its own layout. `--only` draws one.
+- `batch` draws a picture for each row of a CSV file, seals each, writes a page for checking
+  it (`--pages`), and puts one record on Armature for all of them (`--record`).
 
 ### Changed
 

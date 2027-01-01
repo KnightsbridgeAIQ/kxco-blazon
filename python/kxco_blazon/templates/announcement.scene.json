@@ -8,11 +8,35 @@
   "size": [1200, 627],
   "background": "$paper",
   "elements": [
-    { "type": "rect", "box": [0, 0, 24, 627], "color": "$accent" },
-    { "type": "text", "text": "{{label}}", "box": [90, 72, 700, 44], "size": 30, "font": "$heading", "color": "$accent" },
-    { "type": "image", "path": "$logo", "box": [930, 60, 190, 76] },
-    { "type": "text", "text": "{{headline}}", "box": [90, 160, 1030, 230], "size": 92, "font": "$heading", "color": "$ink", "valign": "middle" },
-    { "type": "text", "text": "{{detail}}", "box": [90, 418, 1030, 90], "size": 34, "font": "$body", "color": "$ink" },
-    { "type": "text", "text": "{{footer}}", "box": [90, 536, 1030, 40], "size": 28, "font": "$body", "color": "$muted" }
-  ]
+    { "id": "bar", "type": "rect", "box": [0, 0, 24, 627], "color": "$accent" },
+    { "id": "label", "type": "text", "text": "{{label}}", "box": [90, 72, 700, 44], "size": 30, "font": "$heading", "color": "$accent" },
+    { "id": "logo", "type": "image", "path": "$logo", "box": [930, 60, 190, 76] },
+    { "id": "headline", "type": "text", "text": "{{headline}}", "box": [90, 160, 1030, 230], "size": 92, "font": "$heading", "color": "$ink", "valign": "middle" },
+    { "id": "detail", "type": "text", "text": "{{detail}}", "box": [90, 418, 1030, 90], "size": 34, "font": "$body", "color": "$ink" },
+    { "id": "footer", "type": "text", "text": "{{footer}}", "box": [90, 536, 1030, 40], "size": 28, "font": "$body", "color": "$muted" }
+  ],
+  "versions": {
+    "square": {
+      "size": [1080, 1080],
+      "elements": {
+        "bar": { "box": [0, 0, 1080, 28] },
+        "label": { "box": [90, 120, 600, 56], "size": 38 },
+        "logo": { "box": [770, 104, 220, 88] },
+        "headline": { "box": [90, 240, 900, 440], "size": 116 },
+        "detail": { "box": [90, 720, 900, 170], "size": 44 },
+        "footer": { "box": [90, 930, 900, 56], "size": 36 }
+      }
+    },
+    "story": {
+      "size": [1080, 1920],
+      "elements": {
+        "bar": { "box": [0, 0, 1080, 40] },
+        "label": { "box": [90, 470, 900, 64], "size": 46 },
+        "logo": { "box": [90, 280, 300, 120] },
+        "headline": { "box": [90, 570, 900, 560], "size": 136, "valign": "top" },
+        "detail": { "box": [90, 1180, 900, 260], "size": 54 },
+        "footer": { "box": [90, 1520, 900, 64], "size": 42 }
+      }
+    }
+  }
 }

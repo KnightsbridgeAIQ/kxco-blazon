@@ -144,11 +144,38 @@ that is unsigned or altered.
 
 ## Templates
 
-`python -m kxco_blazon new` lists ready-made designs (certificate, quote, announcement,
-news cover) and their fields. `new <name> x.scene.json` copies one to edit. Draw it with
+`python -m kxco_blazon new` lists ready-made designs (certificate, sealed
+certificate, quote, announcement, news cover) and their fields. `new <name> x.scene.json` copies one to edit. Draw it with
 `--set name="..."` for each field. To make a template, put `{{name}}` in any text and list
 it under a top-level `"fields": { "name": "what goes there" }`. A field with
 `{ "about": "...", "default": "..." }` may be left out.
+
+## Several sizes from one design
+
+Give the elements an `"id"` and list the other versions under `"versions"`, each with its
+`size` and what differs by id. `null` leaves an element out. One command then writes `x.png`,
+`x-square.png` and `x-story.png`. The `announcement` template shows how.
+
+```json
+"versions": {
+  "story": { "size": [1080, 1920], "elements": { "headline": { "box": [90, 400, 900, 500] }, "map": null } }
+}
+```
+
+Lay each size out for its own shape rather than squeezing the first one in, and look at
+every picture. `--only story` draws just that one.
+
+## Many pictures from a table
+
+`python -m kxco_blazon batch x.scene.json people.csv <new folder> --label name` draws one
+picture for each row. The first line of the CSV names the template's fields. Draw one row
+first and look at it, then the longest name, then run them all. Nothing is written unless
+every picture can be drawn. Add `--seal <key folder>` to seal each one.
+
+For certificates use the `sealed-certificate` template with `--pages`, which also writes
+`check/<id>/index.html` for every picture, for the user to publish at the address in its
+`check` field. Those pages show names, so remind the user that publishing them makes the
+names public. `--record` puts a single record on Armature for the whole batch.
 
 ## Sealing
 
