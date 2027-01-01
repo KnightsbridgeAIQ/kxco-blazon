@@ -212,43 +212,46 @@ pub fn blur(src: &Pixels, sigma: f32) -> Result<Pixels> {
     let edge = (2.0 * r + 1.0) * (r * (r + 1.0) - 3.0 * var) / (6.0 * (var - (r + 1.0).powi(2)));
     let r = r as usize;
 
-    let ch = src.channels;
-    let mut a = try_zeroed::<f32>(Some(src.data.len()))?;
-    let mut b = try_zeroed::<f32>(Some(src.data.len()))?;
-    let mut sum = try_zeroed::<f64>(Some(src.stride()))?;
-    for (d, s) in a.chunks_exact_mut(ch).zip(src.data.chunks_exact(ch)) {
-        // Colour is weighted by alpha so transparent areas do not tint the blur.
-        let weight = if ch == 4 {
-            f32::from(s[3]) / 255.0
-        } else {
-            1.0
-        };
-        for (d, s) in d.iter_mut().zip(s).take(3) {
-            *d = f32::from(*s) * weight;
+    // One channel at a time keeps the working memory to a few floats per pixel.
+    let (ch, width) = (src.channels, src.width as usize);
+    let count = width * src.height as usize;
+    let mut a = try_zeroed::<f32>(Some(count))?;
+    let mut b = try_zeroed::<f32>(Some(count))?;
+    let mut sum = try_zeroed::<f64>(Some(width))?;
+    let mut smooth = |a: &mut Vec<f32>| {
+        for _ in 0..PASSES {
+            for (s, d) in a.chunks_exact(width).zip(b.chunks_exact_mut(width)) {
+                box_pass(s, d, &mut sum[..1], 1, r, edge);
+            }
+            box_pass(&b, a, &mut sum, width, r, edge);
         }
-        if ch == 4 {
-            d[3] = f32::from(s[3]);
-        }
-    }
-    let stride = src.stride();
-    for _ in 0..PASSES {
-        for (s, d) in a.chunks_exact(stride).zip(b.chunks_exact_mut(stride)) {
-            box_pass(s, d, &mut sum[..ch], ch, r, edge);
-        }
-        box_pass(&b, &mut a, &mut sum, stride, r, edge);
-    }
+    };
 
     let mut out = Pixels::blank(src.width, src.height, ch)?;
-    for (d, s) in out.data.chunks_exact_mut(ch).zip(a.chunks_exact(ch)) {
-        let scale = match s {
-            [_, _, _, alpha] if *alpha > 0.0 => 255.0 / alpha,
-            _ => 1.0,
-        };
-        for (d, s) in d.iter_mut().zip(s).take(3) {
-            *d = (s * scale).round() as u8;
+    let mut alpha = Vec::new();
+    if ch == 4 {
+        for (d, s) in a.iter_mut().zip(src.data.chunks_exact(4)) {
+            *d = f32::from(s[3]);
         }
-        if ch == 4 {
-            d[3] = s[3].round() as u8;
+        smooth(&mut a);
+        for (d, s) in out.data.chunks_exact_mut(4).zip(&a) {
+            d[3] = s.round() as u8;
+        }
+        alpha = std::mem::replace(&mut a, try_zeroed(Some(count))?);
+    }
+    for c in 0..3 {
+        // Colour is weighted by alpha so transparent areas do not tint the blur.
+        for (d, s) in a.iter_mut().zip(src.data.chunks_exact(ch)) {
+            let weight = s.get(3).map_or(1.0, |v| f32::from(*v) / 255.0);
+            *d = f32::from(s[c]) * weight;
+        }
+        smooth(&mut a);
+        for (i, (d, s)) in out.data.chunks_exact_mut(ch).zip(&a).enumerate() {
+            let scale = match alpha.get(i) {
+                Some(v) if *v > 0.0 => 255.0 / v,
+                _ => 1.0,
+            };
+            d[c] = (s * scale).round() as u8;
         }
     }
     Ok(out)

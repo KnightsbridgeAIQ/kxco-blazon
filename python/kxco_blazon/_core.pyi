@@ -19,9 +19,13 @@ class AIImage:
         width: int, height: int, start: _Color, end: _Color, angle: float = 90.0
     ) -> AIImage: ...
     @staticmethod
-    def open(path: _Path, auto_orient: bool = True) -> AIImage: ...
+    def open(
+        path: _Path, auto_orient: bool = True, max_pixels: int | None = None
+    ) -> AIImage: ...
     @staticmethod
-    def from_bytes(data: bytes | bytearray, auto_orient: bool = True) -> AIImage: ...
+    def from_bytes(
+        data: bytes | bytearray, auto_orient: bool = True, max_pixels: int | None = None
+    ) -> AIImage: ...
     @staticmethod
     def from_numpy(array: NDArray[np.uint8]) -> AIImage: ...
     @property
@@ -76,10 +80,10 @@ class AIImage:
     ) -> AIImage: ...
     def draw_rounded_rect(
         self,
-        x: int,
-        y: int,
-        width: int,
-        height: int,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
         radius: float = 0.0,
         color: _Color = (0, 0, 0),
     ) -> AIImage: ...
@@ -131,3 +135,4 @@ def measure_text(
     line_height: float = 1.0,
     tracking: float = 0.0,
 ) -> tuple[int, int]: ...
+def missing_characters(text: str, font: _Path | None = None) -> str: ...

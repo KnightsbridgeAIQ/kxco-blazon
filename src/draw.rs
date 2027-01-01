@@ -1,23 +1,13 @@
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::SystemTime;
-
-use fontdue::{Font, FontSettings};
 use tiny_skia::{FillRule, LineCap, LineJoin, Mask, PathBuilder, Stroke, Transform};
 
 use crate::error::{guard, Error, Result};
 use crate::ops::{blend, Pixels};
 
-const MAX_FONT_SIZE: f32 = 2048.0;
-const BUILTIN_FONTS: [(&str, &[u8]); 3] = [
-    ("sans", include_bytes!("../assets/DejaVuSans.ttf")),
-    ("bold", include_bytes!("../assets/DejaVuSans-Bold.ttf")),
-    ("mono", include_bytes!("../assets/DejaVuSansMono.ttf")),
-];
+/// The rasteriser loses track of shapes much larger than this.
+const MAX_RECT: f64 = 1e7;
 
 /// Overlap of a `w`x`h` box at (`x`, `y`) with the image: `(x0, y0, x1, y1)`.
-fn visible(px: &Pixels, x: i64, y: i64, w: i64, h: i64) -> Option<(i64, i64, i64, i64)> {
+pub fn visible(px: &Pixels, x: i64, y: i64, w: i64, h: i64) -> Option<(i64, i64, i64, i64)> {
     let x0 = x.max(0);
     let y0 = y.max(0);
     let x1 = x.saturating_add(w).min(i64::from(px.width()));
@@ -26,7 +16,7 @@ fn visible(px: &Pixels, x: i64, y: i64, w: i64, h: i64) -> Option<(i64, i64, i64
 }
 
 /// Blend `color` through an 8-bit coverage bitmap placed at (`x`, `y`).
-fn stamp(dst: &mut Pixels, cover: &[u8], w: usize, h: usize, x: i64, y: i64, color: [u8; 4]) {
+pub fn stamp(dst: &mut Pixels, cover: &[u8], w: usize, h: usize, x: i64, y: i64, color: [u8; 4]) {
     let Some((x0, y0, x1, y1)) = visible(dst, x, y, w as i64, h as i64) else {
         return;
     };
@@ -65,21 +55,29 @@ pub fn composite(dst: &mut Pixels, top: &Pixels, x: i64, y: i64) {
 
 pub fn rounded_rect(
     dst: &mut Pixels,
-    (x, y): (i64, i64),
-    (w, h): (u32, u32),
+    (x, y): (f64, f64),
+    (w, h): (f64, f64),
     radius: f32,
     color: [u8; 4],
 ) -> Result<()> {
     if !radius.is_finite() || radius < 0.0 {
         return Err(Error::invalid("radius must be a non-negative number"));
     }
-    let Some((x0, y0, x1, y1)) = visible(dst, x, y, i64::from(w), i64::from(h)) else {
+    if ![x, y, w, h].iter().all(|v| v.is_finite()) || w < 0.0 || h < 0.0 {
+        return Err(Error::invalid(
+            "rectangle needs finite coordinates and a size that is not negative",
+        ));
+    }
+    let (cx, cy) = (x.floor() as i64, y.floor() as i64);
+    let (cw, ch) = ((x + w).ceil() as i64 - cx, (y + h).ceil() as i64 - cy);
+    let Some((x0, y0, x1, y1)) = visible(dst, cx, cy, cw, ch) else {
         return Ok(());
     };
-    let fail = || Error::invalid("rectangle cannot be drawn");
-
+    if [x, y, w, h].iter().any(|v| v.abs() > MAX_RECT) {
+        return Err(Error::invalid("rectangle is too large to draw"));
+    }
     // Only the visible part is rasterised, so the path is shifted to match.
-    let (left, top) = ((x - x0) as f32, (y - y0) as f32);
+    let (left, top) = ((x - x0 as f64) as f32, (y - y0 as f64) as f32);
     let (right, bottom) = (left + w as f32, top + h as f32);
     let r = radius.min(w as f32 / 2.0).min(h as f32 / 2.0);
     let k = r * (1.0 - 0.552_284_8);
@@ -95,11 +93,17 @@ pub fn rounded_rect(
     p.line_to(left, top + r);
     p.cubic_to(left, top + k, left + k, top, left + r, top);
     p.close();
-    let path = p.finish().ok_or_else(fail)?;
+    // A rectangle without area has nothing to fill.
+    let Some(path) = p.finish() else {
+        return Ok(());
+    };
 
     let (mw, mh) = ((x1 - x0) as u32, (y1 - y0) as u32);
-    let mut mask = Mask::new(mw, mh).ok_or_else(fail)?;
-    mask.fill_path(&path, FillRule::Winding, true, Transform::identity());
+    let mut mask = Mask::new(mw, mh).ok_or_else(|| Error::invalid("rectangle cannot be drawn"))?;
+    guard("shape drawing", || {
+        mask.fill_path(&path, FillRule::Winding, true, Transform::identity());
+        Ok(())
+    })?;
     stamp(dst, mask.data(), mw as usize, mh as usize, x0, y0, color);
     Ok(())
 }
@@ -115,7 +119,10 @@ fn fill(dst: &mut Pixels, path: &tiny_skia::Path, color: [u8; 4]) -> Result<()> 
     let (mw, mh) = ((x1 - x0) as u32, (y1 - y0) as u32);
     let mut mask = Mask::new(mw, mh).ok_or_else(|| Error::invalid("shape cannot be drawn"))?;
     let shift = Transform::from_translate(-x0 as f32, -y0 as f32);
-    mask.fill_path(path, FillRule::Winding, true, shift);
+    guard("shape drawing", || {
+        mask.fill_path(path, FillRule::Winding, true, shift);
+        Ok(())
+    })?;
     stamp(dst, mask.data(), mw as usize, mh as usize, x0, y0, color);
     Ok(())
 }
@@ -187,231 +194,4 @@ pub fn circle(dst: &mut Pixels, x: f32, y: f32, radius: f32, color: [u8; 4]) -> 
         Some(path) => fill(dst, &path, color),
         None => Err(Error::invalid("circle cannot be drawn")),
     }
-}
-
-type FontKey = (PathBuf, u64, Option<SystemTime>);
-
-fn parse_font(bytes: &[u8]) -> Result<Arc<Font>> {
-    guard("font parsing", || {
-        let settings = FontSettings {
-            scale: 96.0,
-            ..FontSettings::default()
-        };
-        Font::from_bytes(bytes, settings)
-            .map(Arc::new)
-            .map_err(|e| Error::invalid(format!("cannot parse font: {e}")))
-    })
-}
-
-fn load_font(path: Option<&Path>) -> Result<Arc<Font>> {
-    static BUILTIN: [OnceLock<Arc<Font>>; 3] = [const { OnceLock::new() }; 3];
-    static CUSTOM: OnceLock<Mutex<HashMap<FontKey, Arc<Font>>>> = OnceLock::new();
-
-    let path = path.unwrap_or(Path::new("sans"));
-    for ((name, bytes), slot) in BUILTIN_FONTS.iter().zip(&BUILTIN) {
-        if path == Path::new(name) {
-            if let Some(font) = slot.get() {
-                return Ok(font.clone());
-            }
-            let font = parse_font(bytes)?;
-            return Ok(slot.get_or_init(|| font).clone());
-        }
-    }
-
-    let stat = std::fs::metadata(path).map_err(|e| Error::from(e).at(path))?;
-    let key = (path.to_path_buf(), stat.len(), stat.modified().ok());
-    let cache = CUSTOM.get_or_init(Mutex::default);
-    if let Some(font) = cache
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&key)
-    {
-        return Ok(font.clone());
-    }
-    let bytes = std::fs::read(path).map_err(|e| Error::from(e).at(path))?;
-    let font = parse_font(&bytes).map_err(|e| e.at(path))?;
-    cache
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(key, font.clone());
-    Ok(font)
-}
-
-/// How a block of text is set.
-pub struct Style<'a> {
-    pub size: f32,
-    pub font: Option<&'a Path>,
-    pub max_width: Option<f32>,
-    pub line_height: f32,
-    /// Extra space between letters, in pixels.
-    pub tracking: f32,
-    /// 0 for left, 0.5 for centre, 1 for right.
-    pub align: f32,
-}
-
-struct Glyph {
-    ch: char,
-    x: i64,
-    y: i64,
-    width: usize,
-    height: usize,
-}
-
-struct Block {
-    glyphs: Vec<Glyph>,
-    width: f32,
-    height: f32,
-}
-
-/// Pen position before each character, followed by the total advance.
-fn advances(font: &Font, line: &str, size: f32, tracking: f32) -> Vec<f32> {
-    let mut pen = 0.0;
-    let mut previous = None;
-    let mut out = Vec::with_capacity(line.len() + 1);
-    for c in line.chars() {
-        if let Some(p) = previous {
-            pen += tracking + font.horizontal_kern(p, c, size).unwrap_or(0.0);
-        }
-        out.push(pen);
-        pen += font.metrics(c, size).advance_width;
-        previous = Some(c);
-    }
-    out.push(pen);
-    out
-}
-
-/// Break at spaces only, so names like "ML-DSA" stay whole. A single word wider
-/// than the limit is split wherever it has to be.
-fn wrap(font: &Font, text: &str, size: f32, tracking: f32, limit: f32) -> Vec<String> {
-    let width = |s: &str| {
-        advances(font, s, size, tracking)
-            .last()
-            .copied()
-            .unwrap_or(0.0)
-    };
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in text.split_inclusive(' ') {
-        if !line.is_empty() && width(&format!("{line}{}", word.trim_end())) > limit {
-            lines.push(std::mem::take(&mut line));
-        }
-        line.push_str(word);
-        if width(line.trim_end()) <= limit {
-            continue;
-        }
-        let mut piece = String::new();
-        let mut pen = 0.0;
-        for c in std::mem::take(&mut line).chars() {
-            let step = font.metrics(c, size).advance_width + tracking;
-            if !piece.is_empty() && pen + step > limit && c != ' ' {
-                lines.push(std::mem::take(&mut piece));
-                pen = 0.0;
-            }
-            piece.push(c);
-            pen += step;
-        }
-        line = piece;
-    }
-    lines.push(line);
-    lines
-}
-
-fn lay_out(font: &Font, text: &str, style: &Style) -> Result<Block> {
-    let size = style.size;
-    if !(size > 0.0 && size <= MAX_FONT_SIZE) {
-        return Err(Error::invalid(format!(
-            "font size must be between 0 and {MAX_FONT_SIZE}"
-        )));
-    }
-    if style.max_width.is_some_and(|w| !(w > 0.0 && w.is_finite())) {
-        return Err(Error::invalid("max_width must be a positive number"));
-    }
-    if !(style.line_height > 0.0 && style.line_height <= 10.0) {
-        return Err(Error::invalid("line_height must be between 0 and 10"));
-    }
-    if !(-MAX_FONT_SIZE..=MAX_FONT_SIZE).contains(&style.tracking) {
-        return Err(Error::invalid("tracking is out of range"));
-    }
-    let metrics = font
-        .horizontal_line_metrics(size)
-        .ok_or_else(|| Error::invalid("font has no horizontal metrics"))?;
-
-    let mut lines = Vec::new();
-    for paragraph in text.split('\n') {
-        let clean: String = paragraph
-            .chars()
-            .map(|c| if c == '\t' { ' ' } else { c })
-            .filter(|c| !c.is_control())
-            .collect();
-        match style.max_width {
-            Some(limit) => lines.extend(wrap(font, &clean, size, style.tracking, limit)),
-            None => lines.push(clean),
-        }
-    }
-
-    let pitch = metrics.new_line_size * style.line_height;
-    let mut block = Block {
-        glyphs: Vec::new(),
-        width: 0.0,
-        height: pitch * lines.len() as f32,
-    };
-    // Lines are aligned within max_width, or within the longest line without one.
-    let field = style.max_width.unwrap_or_else(|| {
-        lines
-            .iter()
-            .filter_map(|l| advances(font, l.trim_end(), size, style.tracking).pop())
-            .fold(0.0, f32::max)
-    });
-    for (i, line) in lines.iter().enumerate() {
-        let line = line.trim_end();
-        let baseline = (metrics.ascent + pitch * i as f32).round() as i64;
-        let pens = advances(font, line, size, style.tracking);
-        let width = pens.last().copied().unwrap_or(0.0);
-        block.width = block.width.max(width);
-        let indent = (field - width) * style.align;
-        for (ch, pen) in line.chars().zip(pens) {
-            let m = font.metrics(ch, size);
-            let x = (indent + pen).round() as i64 + i64::from(m.xmin);
-            block.width = block.width.max((x + m.width as i64) as f32);
-            block.glyphs.push(Glyph {
-                ch,
-                x,
-                y: baseline - i64::from(m.ymin) - m.height as i64,
-                width: m.width,
-                height: m.height,
-            });
-        }
-    }
-    Ok(block)
-}
-
-/// Draw `text` with its top-left corner at (`x`, `y`). `\n` starts a new line.
-pub fn text(
-    dst: &mut Pixels,
-    text: &str,
-    (x, y): (i64, i64),
-    style: &Style,
-    color: [u8; 4],
-) -> Result<()> {
-    let font = load_font(style.font)?;
-    guard("text rendering", || {
-        for g in lay_out(&font, text, style)?.glyphs {
-            let (gx, gy) = (x + g.x, y + g.y);
-            if visible(dst, gx, gy, g.width as i64, g.height as i64).is_none() {
-                continue;
-            }
-            let (m, cover) = font.rasterize(g.ch, style.size);
-            stamp(dst, &cover, m.width, m.height, gx, gy, color);
-        }
-        Ok(())
-    })
-}
-
-/// Size of the box `text` would occupy, in whole pixels.
-pub fn measure(text: &str, style: &Style) -> Result<(u32, u32)> {
-    let font = load_font(style.font)?;
-    guard("text layout", || {
-        let block = lay_out(&font, text, style)?;
-        Ok((block.width.ceil() as u32, block.height.ceil() as u32))
-    })
 }

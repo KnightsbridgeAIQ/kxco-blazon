@@ -15,9 +15,11 @@ Blazon draws it.
 
 - **No image model, no API key, no cost per picture.** The agent you already use does
   the thinking. Drawing happens on your machine, in Rust.
-- **Text is exact.** It is set from real fonts, so it is sharp and spelled as written.
-- **It checks its own work.** Overlapping text, poor contrast and anything off the
-  edge are reported to the agent, which fixes them before you see the picture.
+- **Text is exact.** It is set from real fonts, so it is sharp and spelled as
+  written, with Arabic and Hebrew joined and ordered correctly. If a font lacks a
+  character, you are told.
+- **It checks its own work.** Overlapping or covered text, poor contrast and anything
+  off the edge are reported to the agent, which fixes them before you see the picture.
 - **Changes stay small.** Each picture has a scene file, so "make the title red"
   changes the title and nothing else.
 
@@ -79,6 +81,14 @@ no layout problems found
 The [guide](https://github.com/KnightsbridgeAIQ/kxco-blazon/blob/main/python/kxco_blazon/guide.md) documents the whole format. From Python, `kxco_blazon.scene.render(scene)`
 returns the image and the list of warnings.
 
+### Scenes you did not write
+
+A scene can only use files in its own folder, plus the system's fonts. `--allow FOLDER`
+(`allow=` in Python) opens up another one. Size, text, points, picture files and total
+drawing work are all capped, so a hostile scene ends in an error. To serve strangers,
+still run Blazon with a time and memory limit: the heaviest scenes allowed take around
+half a minute and 1 GB.
+
 ## The image library underneath
 
 Scenes are drawn by `AIImage`, which is also useful by itself for preparing images for
@@ -102,7 +112,8 @@ blazon.read_metadata("out.png")["seed"]                   # "42"
 - Batches work in PyTorch `DataLoader` workers, including after `fork()`. Set
   `RAYON_NUM_THREADS=1` there so workers do not compete.
 - Images are 8-bit RGB or RGBA, immutable, and limited to 268 megapixels. ICC profiles
-  are ignored. WebP is written losslessly.
+  are ignored. WebP is written losslessly. For files you do not trust, pass
+  `max_pixels` to `open` or `from_bytes`.
 - Unreadable files raise `OSError`, bad contents or arguments raise `ValueError`.
 
 JPEG 2048x1536 to 1024x768, Lanczos, 6 logical CPUs, Windows 10, Pillow 12.2:

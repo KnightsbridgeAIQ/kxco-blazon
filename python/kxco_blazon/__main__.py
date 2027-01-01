@@ -23,6 +23,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("scene", help='scene file, or "-" for standard input')
     parser.add_argument("output", help="picture to write")
+    parser.add_argument(
+        "--allow",
+        metavar="FOLDER",
+        action="append",
+        default=[],
+        help="let the scene use files in this folder too; can be repeated",
+    )
     parser.add_argument("--guide", action=_Guide, nargs=0, help="print the guide for AI agents")
     parser.add_argument("--version", action="version", version=__version__)
     for stream in (sys.stdout, sys.stderr):
@@ -35,13 +42,17 @@ def main(argv: list[str] | None = None) -> int:
             raw, base = sys.stdin.buffer.read(), Path(".")
         else:
             raw, base = Path(args.scene).read_bytes(), Path(args.scene).parent
-        result = render(json.loads(raw.decode("utf-8-sig")), base=base)
+        jpeg = Path(args.output).suffix.lower() in (".jpg", ".jpeg")
+        scene = json.loads(raw.decode("utf-8-sig"))
+        white = (255, 255, 255) if jpeg else None
+        result = render(scene, base=base, allow=args.allow, flatten=white)
         image = result.image
-        if Path(args.output).suffix.lower() in (".jpg", ".jpeg"):
-            image = image.to_rgb()
         image.save(args.output)
-    except (OSError, ValueError) as e:
-        print(f"error: {e}", file=sys.stderr)
+    except RecursionError:
+        print("error: the scene is nested too deeply", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, MemoryError) as e:
+        print(f"error: {e or 'not enough memory'}", file=sys.stderr)
         return 1
 
     print(f"wrote {args.output} ({image.width}x{image.height})")

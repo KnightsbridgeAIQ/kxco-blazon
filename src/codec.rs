@@ -69,7 +69,13 @@ fn jpeg_is_complete(bytes: &[u8]) -> bool {
 }
 
 /// Decode to 8-bit RGB, or RGBA when the source has alpha and `force_rgb` is off.
-pub fn decode(bytes: &[u8], auto_orient: bool, force_rgb: bool) -> Result<Pixels> {
+/// `max_pixels` also caps the memory of the decoded picture, at 4 bytes a pixel.
+pub fn decode(
+    bytes: &[u8],
+    auto_orient: bool,
+    force_rgb: bool,
+    max_pixels: Option<u64>,
+) -> Result<Pixels> {
     guard("decoding", || {
         let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
         if reader.format().is_none() {
@@ -87,6 +93,13 @@ pub fn decode(bytes: &[u8], auto_orient: bool, force_rgb: bool) -> Result<Pixels
         let mut decoder = reader.into_decoder().map_err(codec_error)?;
         let (w, h) = decoder.dimensions();
         check_size(w, h)?;
+        if let Some(max) = max_pixels {
+            if u64::from(w) * u64::from(h) > max || decoder.total_bytes() > max.saturating_mul(4) {
+                return Err(Error::invalid(format!(
+                    "{w}x{h} picture is too large; the limit is {max} pixels"
+                )));
+            }
+        }
         let orientation = if auto_orient {
             // Broken EXIF should not make an otherwise good image unreadable.
             decoder.orientation().unwrap_or(Orientation::NoTransforms)
@@ -108,7 +121,7 @@ pub fn decode(bytes: &[u8], auto_orient: bool, force_rgb: bool) -> Result<Pixels
 pub fn load(path: &Path, auto_orient: bool, force_rgb: bool) -> Result<Pixels> {
     std::fs::read(path)
         .map_err(Error::from)
-        .and_then(|bytes| decode(&bytes, auto_orient, force_rgb))
+        .and_then(|bytes| decode(&bytes, auto_orient, force_rgb, None))
         .map_err(|e| e.at(path))
 }
 

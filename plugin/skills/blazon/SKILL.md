@@ -85,11 +85,15 @@ which the app covers with its own buttons. Artwork can run to every edge.
   boxes. `\n` forces a line break. Lines are about 1.2 x `size` apart, multiplied by
   `line_height`. Listed heights include a little air above and below the letters.
 - **Fonts:** `sans`, `bold` and `mono` are built in and cover Latin, Greek and
-  Cyrillic, without emoji. Otherwise give the path of a TTF or OTF file with fixed
-  weight. A good display font does more for a design than anything else here, so
+  Cyrillic, and `sans` also Arabic and Hebrew. None has emoji. Otherwise give the
+  path of a TTF or OTF file with fixed weight. A character the font lacks is drawn as
+  an empty box and reported: change the font or the wording. A good display font does more for a design than anything else here, so
   use the brand's font, or one installed on the machine, for headlines. Look in
   `C:/Windows/Fonts`, `/System/Library/Fonts` or `/usr/share/fonts`. Copy the font
   next to the scene if its licence allows, so the scene still works elsewhere.
+- **Arabic, Hebrew and Indian scripts** are joined and ordered correctly. Write the
+  text in normal reading order, never reversed, and set `align` to `right` for
+  right-to-left languages.
 - **Pills** are labels that size and wrap themselves. Each is twice `size` high. They
   fill the space from `at` to `at` + `max_width`, and `align` works within it. For a
   button or bar of a set width, put a centred `text` in the same box as a `rect`.
@@ -101,7 +105,11 @@ which the app covers with its own buttons. Artwork can run to every edge.
   `color` to `#00000000`.
 - **Images** are PNG, JPEG or WebP. A logo on a white background needs its background
   removed first.
-- Font and image paths are relative to the scene file.
+- Font and image paths are relative to the scene file. Files outside its folder are
+  refused, except fonts in the system's own font folders. Copy what you need next to
+  the scene. Add `--allow <folder>` only for a folder the user named.
+- Limits: 33 megapixels, 1000 elements, 20,000 points or 10,000 characters in one
+  element. JPEG has no transparency, so a transparent background turns white.
 - Shapes that only touch show a hairline between them. Overlap them by a few pixels.
 
 Generate long element lists (grids, patterns, charts, illustrations) with a short
