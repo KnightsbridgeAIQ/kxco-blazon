@@ -11,7 +11,9 @@ you what looks wrong. It is exact: text is always spelled as written.
 ## Setup
 
 Check with `python -c "import kxco_blazon"`. If that fails, install it with
-`python -m pip install kxco-blazon`.
+`python -m pip install git+https://github.com/KnightsbridgeAIQ/kxco-blazon`.
+That builds it from source, which needs Rust (https://rustup.rs). Ask the user before
+installing Rust.
 
 ## Workflow
 

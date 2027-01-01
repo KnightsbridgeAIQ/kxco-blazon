@@ -1,5 +1,9 @@
 # KXCO Blazon
 
+![A geometric white fox in front of a terracotta sun, with the words "Describe it. See it drawn."](https://raw.githubusercontent.com/KnightsbridgeAIQ/kxco-blazon/main/docs/banner.png)
+
+*Drawn with Blazon.*
+
 **Describe it. See it drawn.** A drawing tool for AI agents: banners, covers, social
 posts and cards from a plain-language request.
 
@@ -27,8 +31,11 @@ It does not make photographs, people or realistic scenes. Those need an image mo
 ### Any agent
 
 ```bash
-pip install kxco-blazon
+pip install git+https://github.com/KnightsbridgeAIQ/kxco-blazon
 ```
+
+Blazon is not on PyPI yet, so this builds it from source and needs
+[Rust](https://rustup.rs). Ready-made packages will follow with the first release.
 
 Then tell your agent, in the chat or in its instructions file (`AGENTS.md`,
 `GEMINI.md`, Cursor rules and so on):
@@ -72,7 +79,7 @@ wrote poster.png (1080x1080)
 no layout problems found
 ```
 
-The [guide](python/kxco_blazon/guide.md) documents the whole format. From Python, `kxco_blazon.scene.render(scene)`
+The [guide](https://github.com/KnightsbridgeAIQ/kxco-blazon/blob/main/python/kxco_blazon/guide.md) documents the whole format. From Python, `kxco_blazon.scene.render(scene)`
 returns the image and the list of warnings.
 
 ## The image library underneath
