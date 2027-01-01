@@ -1,0 +1,131 @@
+# KXCO Blazon
+
+**Describe it. See it drawn.** A drawing tool for AI agents: banners, covers, social
+posts and cards from a plain-language request.
+
+> Make an Instagram post announcing our Friday opening, dark blue and gold.
+
+A *blazon* is the medieval written description of a coat of arms, precise enough for
+an artist to draw it. This works the same way: your AI writes a description,
+Blazon draws it.
+
+- **No image model, no API key, no cost per picture.** The agent you already use does
+  the thinking. Drawing happens on your machine, in Rust.
+- **Text is exact.** It is set from real fonts, so it is sharp and spelled as written.
+- **It checks its own work.** Overlapping text, poor contrast and anything off the
+  edge are reported to the agent, which fixes them before you see the picture.
+- **Changes stay small.** Each picture has a scene file, so "make the title red"
+  changes the title and nothing else.
+
+It works with any AI that can write a file and run a command. There is a one-step
+add-on for Claude Code, which is the agent it has been tested with so far.
+
+It does not make photographs, people or realistic scenes. Those need an image model.
+
+## Install
+
+### Any agent
+
+```bash
+pip install kxco-blazon
+```
+
+Then tell your agent, in the chat or in its instructions file (`AGENTS.md`,
+`GEMINI.md`, Cursor rules and so on):
+
+> To draw a picture, run `python -m kxco_blazon --guide` and follow it.
+
+### Claude Code
+
+```
+/plugin install blazon --marketplace KnightsbridgeAIQ/kxco-blazon
+```
+
+Then ask for a picture. Claude installs the Python package the first time.
+
+Both need Python 3.10 or later. A chat app that cannot run commands cannot use Blazon
+directly.
+
+## What it looks like
+
+The agent writes a scene and runs one command:
+
+```bash
+python -m kxco_blazon poster.scene.json poster.png
+```
+
+```json
+{
+  "size": [1080, 1080],
+  "background": { "from": "#061121", "to": "#0D203A" },
+  "elements": [
+    { "type": "star", "center": [540, 330], "radius": 120, "color": "#F0D890", "to": "#B8923C" },
+    { "type": "text", "text": "Opening Friday", "box": [90, 520, 900, 240], "size": 100,
+      "font": "bold", "color": "#F6F1E6", "align": "center" }
+  ]
+}
+```
+
+```
+wrote poster.png (1080x1080)
+  elements[1] (text) 'Opening Friday': 100 px at x=112 y=520 855x117
+no layout problems found
+```
+
+The [guide](python/kxco_blazon/guide.md) documents the whole format. From Python, `kxco_blazon.scene.render(scene)`
+returns the image and the list of warnings.
+
+## The image library underneath
+
+Scenes are drawn by `AIImage`, which is also useful by itself for preparing images for
+AI models:
+
+```python
+import kxco_blazon as blazon
+
+batch = blazon.batch_to_nchw(paths, 1024, 1024, "neg_one_one", fit="cover")
+# float32, (N, 3, 1024, 1024), decoded and resized on all cores
+
+img = blazon.open("photo.jpg").snap_to_bucket("sdxl")     # nearest SDXL size
+img.to_torch("neg_one_one")                               # needs PyTorch
+img.save("out.png", metadata={"prompt": "...", "seed": 42})
+blazon.read_metadata("out.png")["seed"]                   # "42"
+```
+
+- PNG text metadata follows an image through every operation. Save with `metadata={}`
+  to leave it out.
+- Truncated JPEGs raise an error instead of decoding to half a picture.
+- Batches work in PyTorch `DataLoader` workers, including after `fork()`. Set
+  `RAYON_NUM_THREADS=1` there so workers do not compete.
+- Images are 8-bit RGB or RGBA, immutable, and limited to 268 megapixels. ICC profiles
+  are ignored. WebP is written losslessly.
+- Unreadable files raise `OSError`, bad contents or arguments raise `ValueError`.
+
+JPEG 2048x1536 to 1024x768, Lanczos, 6 logical CPUs, Windows 10, Pillow 12.2:
+
+| Task | Pillow | Pillow, 6 threads | Blazon |
+|---|---:|---:|---:|
+| Resize one image | 37.6 ms | | **6.8 ms** |
+| 50 images to NHWC uint8 | 3165 ms | 984 ms | **378 ms** |
+| 50 images to NCHW float32 | | 1382 ms | **567 ms** |
+
+Measure your own machine with `python benchmarks/bench_vs_pillow.py`.
+
+## Development
+
+Needs Rust 1.85 or later.
+
+```bash
+pip install maturin mypy pytest pillow
+maturin develop --release
+pytest
+mypy
+cargo fmt --check && cargo clippy -- -D warnings
+```
+
+To try the add-on from a checkout: `claude --plugin-dir ./plugin`
+
+## License
+
+Copyright KXCO. MIT or Apache-2.0, at your option. The bundled DejaVu fonts have their
+own permissive licence, in `assets/LICENSE-DejaVu.txt`.

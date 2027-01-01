@@ -1,0 +1,41 @@
+[package]
+name = "kxco-blazon"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Draw images from a JSON scene, built for AI coding agents, plus fast image preparation for AI pipelines"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/KnightsbridgeAIQ/kxco-blazon"
+readme = "README.md"
+keywords = ["image", "python", "diffusion", "resize", "simd"]
+categories = ["multimedia::images"]
+include = ["src/**/*", "assets/*", "README.md", "LICENSE-*", "Cargo.toml", "Cargo.lock"]
+
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30.1", features = ["abi3-py310", "extension-module"] }
+numpy = "0.30"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+png = "0.18"
+fast_image_resize = "6.2"
+rayon = "1.12"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+fontdue = "0.9.5"
+
+# Unwinding has to stay on: decode and font parsing are guarded by catch_unwind.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

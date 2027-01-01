@@ -1,0 +1,126 @@
+---
+name: blazon
+description: Draw designed images (banners, blog covers, social posts, Instagram and LinkedIn graphics, ads, title cards, certificates, announcement cards) as PNG, JPEG or WebP files. Use when the user asks to make, generate or redesign such a picture, or to change one made earlier. Not for photographs, people or realistic scenes, which need an image-generation model.
+---
+
+# Blazon
+
+You describe a picture as a JSON scene. Blazon sizes the text, draws it and tells
+you what looks wrong. It is exact: text is always spelled as written.
+
+## Setup
+
+Check with `python -c "import kxco_blazon"`. If that fails, install it with
+`python -m pip install kxco-blazon`.
+
+## Workflow
+
+1. Settle the facts. Use the brand's real colours, logo and wording if they can be
+   found in the project or on its website. Never invent prices, statistics, quotes,
+   awards or customer names.
+2. Pick the size if the user did not (table below).
+3. Write the scene to `<name>.scene.json`, next to where the picture goes.
+4. Run `python -m kxco_blazon <name>.scene.json <name>.png`. Fix every `warning:`,
+   or be able to say why it is fine. An `error:` names the element at fault. Read the
+   listed text sizes too: `88 px (asked 112)` means the text had to shrink.
+5. **Open the picture and look at it.** The checks catch collisions and faint text,
+   not ugliness. Look for lopsided spacing, a weak focal point and cramped edges,
+   seams and notches where shapes meet, and go round again until you would be happy
+   to publish it. The checks do not judge spacing between things.
+6. Tell the user where the picture is, and mention any wording you made up. Keep
+   the scene file, and the script if one generated it: later changes are edits to
+   those, not a fresh start.
+
+If the user wants something realistic (a photo, a person, a landscape), say that
+Blazon cannot do it instead of approximating it with shapes.
+
+| For | Size |
+|---|---|
+| Instagram feed | 1080 x 1350 |
+| Instagram or WhatsApp story | 1080 x 1920 |
+| Square post | 1080 x 1080 |
+| LinkedIn or link preview | 1200 x 627 |
+| X header | 1500 x 500 |
+| YouTube thumbnail | 1280 x 720 |
+| Blog cover | 1600 x 840 |
+
+Keep words out of the outer 60 px. In stories, also out of the top and bottom 250 px,
+which the app covers with its own buttons. Artwork can run to every edge.
+
+## Scene format
+
+```json
+{
+  "size": [1080, 1350],
+  "background": { "from": "#061121", "to": "#0D203A", "angle": 90 },
+  "elements": [
+    { "type": "circle", "center": [540, 400], "radius": 260, "color": "#C9A24A40", "blur": 90 },
+    { "type": "text", "text": "Opening Friday", "box": [90, 520, 900, 220],
+      "size": 110, "font": "bold", "color": "#F6F1E6", "align": "center", "valign": "middle" },
+    { "type": "pills", "items": ["Coffee", "Cake"], "at": [90, 800], "size": 30,
+      "fill": "#C9A24A", "color": "#061121", "max_width": 900, "align": "center" }
+  ]
+}
+```
+
+- The origin is the top left and units are pixels. Elements are drawn in order.
+- Colours are `#RRGGBB` or `#RRGGBBAA`; the last pair is opacity, `00` to `FF`.
+- `background` is a colour or a gradient. Angle 90 runs downwards, 0 to the right.
+- Any element may carry a `"note"`, which is repeated in warnings about it. Unknown
+  keys are errors.
+
+| Type | Required | Optional |
+|---|---|---|
+| `text` | `text`, `box` [x, y, w, h], `size`, `color` | `font`, `align` (left, center, right), `valign` (top, middle, bottom), `line_height` (1), `tracking` (0) |
+| `pills` | `items`, `at` [x, y], `size`, `fill`, `color` | `font`, `gap`, `max_width`, `align` |
+| `rect` | `box`, `color` | `radius`, `to`, `blur`, `stroke`, `stroke_width` |
+| `circle` | `center`, `radius`, `color` | `to`, `blur`, `stroke`, `stroke_width` |
+| `star` | `center`, `radius`, `color` | `tips` (5), `inner` (0.4), `to`, `blur` |
+| `polygon` | `points` [[x, y], ...], `color` | `smooth`, `to`, `blur` |
+| `line` | `points`, `color` | `smooth`, `width` (2), `blur` |
+| `image` | `path`, `box` | `fit` (contain, cover), `opacity`, `radius` |
+
+- **Text:** `size` is the largest size you want. The text wraps inside `box` and
+  shrinks until it fits, so give each text its own box and leave gaps between
+  boxes. `\n` forces a line break. Lines are about 1.2 x `size` apart, multiplied by
+  `line_height`. Listed heights include a little air above and below the letters.
+- **Fonts:** `sans`, `bold` and `mono` are built in and cover Latin, Greek and
+  Cyrillic, without emoji. Otherwise give the path of a TTF or OTF file with fixed
+  weight. A good display font does more for a design than anything else here, so
+  use the brand's font, or one installed on the machine, for headlines. Look in
+  `C:/Windows/Fonts`, `/System/Library/Fonts` or `/usr/share/fonts`. Copy the font
+  next to the scene if its licence allows, so the scene still works elsewhere.
+- **Pills** are labels that size and wrap themselves. Each is twice `size` high. They
+  fill the space from `at` to `at` + `max_width`, and `align` works within it. For a
+  button or bar of a set width, put a centred `text` in the same box as a `rect`.
+- **`smooth`** (true or false) rounds a polygon or line into a curve through its
+  points. Six to ten points are enough for a leaf, a wave or a loaf of bread.
+- **`to`** makes a gradient from top (`color`) to bottom (`to`).
+- **`blur`** makes glows and shadows. A shadow is the same shape a little lower,
+  drawn first, in `#00000080` with `blur` 15. For an outline without a fill, set
+  `color` to `#00000000`.
+- **Images** are PNG, JPEG or WebP. A logo on a white background needs its background
+  removed first.
+- Font and image paths are relative to the scene file.
+- Shapes that only touch show a hairline between them. Overlap them by a few pixels.
+
+Generate long element lists (grids, patterns, charts, illustrations) with a short
+script rather than by hand. For a figure or an animal, define half of it as flat
+polygons around a centre line, mirror them, and colour the far half a shade darker. A real chart needs real data; label a decorative one as such to the
+user.
+
+## Making it look good
+
+- One idea per picture. One thing, a headline or a drawing, should be seen first: make
+  it at least twice the size of whatever comes second.
+- Few words. People glance at a post for about a second.
+- Two or three colours plus neutrals. Save the accent for what matters most.
+- Line things up. Use the same margin on every side and the same left edge, or
+  centre everything.
+- Empty space is part of the design. If it feels crowded, remove something.
+- On a phone a 1080 px post shrinks to about a third, so keep text at 30 px or more.
+- Draw something that carries the meaning. Scattered dots and blobs look generic.
+
+For anything a scene cannot express, use the Python API: `kxco_blazon.scene.render(scene)`
+returns `.image`, an `AIImage` with methods such as `draw_polygon`, `blur`,
+`alpha_composite`, `to_numpy` and `save`.

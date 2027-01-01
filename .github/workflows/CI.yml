@@ -1,0 +1,130 @@
+name: CI
+
+# While the repository is private, only Linux and Windows on x86-64 are built, to
+# save Actions minutes. Making it public turns on the full list.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: cargo fmt --check
+      - run: cargo clippy --locked -- -D warnings
+      - run: pip install mypy numpy
+      - run: mypy
+
+  wheels:
+    name: wheel ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{ fromJSON(github.event.repository.private && '[
+            {"name": "linux-x86_64", "runner": "ubuntu-latest", "target": "x86_64", "manylinux": "auto"},
+            {"name": "windows-x64", "runner": "windows-latest", "target": "x64"}
+          ]' || '[
+            {"name": "linux-x86_64", "runner": "ubuntu-latest", "target": "x86_64", "manylinux": "auto"},
+            {"name": "linux-aarch64", "runner": "ubuntu-24.04-arm", "target": "aarch64", "manylinux": "auto"},
+            {"name": "musllinux-x86_64", "runner": "ubuntu-latest", "target": "x86_64", "manylinux": "musllinux_1_2"},
+            {"name": "macos-x86_64", "runner": "macos-15-intel", "target": "x86_64"},
+            {"name": "macos-aarch64", "runner": "macos-latest", "target": "aarch64"},
+            {"name": "windows-x64", "runner": "windows-latest", "target": "x64"}
+          ]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          args: --release --locked --out dist
+          sccache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.name }}
+          path: dist
+
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-sdist
+          path: dist
+
+  test:
+    name: test ${{ matrix.platform.wheel }} py${{ matrix.python }}
+    needs: wheels
+    runs-on: ${{ matrix.platform.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.14"]
+        platform: >-
+          ${{ fromJSON(github.event.repository.private && '[
+            {"wheel": "linux-x86_64", "runner": "ubuntu-latest"},
+            {"wheel": "windows-x64", "runner": "windows-latest"}
+          ]' || '[
+            {"wheel": "linux-x86_64", "runner": "ubuntu-latest"},
+            {"wheel": "linux-aarch64", "runner": "ubuntu-24.04-arm"},
+            {"wheel": "macos-x86_64", "runner": "macos-15-intel"},
+            {"wheel": "macos-aarch64", "runner": "macos-latest"},
+            {"wheel": "windows-x64", "runner": "windows-latest"}
+          ]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-${{ matrix.platform.wheel }}
+          path: dist
+      - run: pip install numpy pillow pytest
+      - if: matrix.platform.wheel == 'linux-x86_64'
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install --no-index --find-links dist kxco-blazon
+      - run: pytest -v
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [lint, sdist, test]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1

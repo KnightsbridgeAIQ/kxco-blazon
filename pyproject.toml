@@ -1,0 +1,55 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "kxco-blazon"
+description = "Draw images from a JSON scene, built for AI coding agents, plus fast image preparation for AI pipelines"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE", "assets/LICENSE-DejaVu.txt"]
+authors = [{ name = "KXCO" }]
+keywords = ["image", "design", "banner", "claude-code", "agent", "diffusion", "rust"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
+dependencies = ["numpy>=1.23"]
+dynamic = ["version"]
+
+[project.scripts]
+kxco-blazon = "kxco_blazon.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/KnightsbridgeAIQ/kxco-blazon"
+
+[project.optional-dependencies]
+pil = ["pillow>=10"]
+torch = ["torch>=2.1"]
+test = ["pytest>=8", "pillow>=10"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "kxco_blazon._core"
+strip = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+files = ["python/kxco_blazon"]
+
+[[tool.mypy.overrides]]
+module = ["torch.*", "PIL.*"]
+ignore_missing_imports = true

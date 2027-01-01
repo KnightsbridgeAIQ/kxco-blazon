@@ -1,0 +1,557 @@
+"""Scenes: a picture described as JSON, and the code that draws it.
+
+The format is meant to be written by a language model. Text goes in boxes and is
+sized to fit, so the author never has to measure anything, and :func:`render`
+reports what a person would notice at a glance: overlaps, faint text, things
+hanging off the edge.
+"""
+
+from __future__ import annotations
+
+import difflib
+import math
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, cast
+
+import numpy as np
+
+from . import AIImage, Align, measure_text
+
+__all__ = ["Rendered", "SceneError", "render"]
+
+MAX_SIDE = 8192
+MAX_ELEMENTS = 1000
+CLEAR = (0, 0, 0, 0)
+
+Box = tuple[float, float, float, float]
+RGBA = tuple[int, int, int, int]
+
+
+class SceneError(ValueError):
+    """The scene cannot be drawn. The message says which element and why."""
+
+
+@dataclass
+class Rendered:
+    image: AIImage
+    #: Problems worth fixing. Empty when everything fits and is readable.
+    warnings: list[str] = field(default_factory=list)
+    #: Where each text ended up and at what size.
+    layout: list[str] = field(default_factory=list)
+
+
+REQUIRED: dict[str, tuple[str, ...]] = {
+    "text": ("text", "box", "size", "color"),
+    "pills": ("items", "at", "size", "fill", "color"),
+    "rect": ("box", "color"),
+    "circle": ("center", "radius", "color"),
+    "star": ("center", "radius", "color"),
+    "polygon": ("points", "color"),
+    "line": ("points", "color"),
+    "image": ("path", "box"),
+}
+OPTIONAL: dict[str, tuple[str, ...]] = {
+    "text": ("font", "align", "valign", "line_height", "tracking"),
+    "pills": ("font", "gap", "max_width", "align"),
+    "rect": ("radius", "to", "blur", "stroke", "stroke_width"),
+    "circle": ("to", "blur", "stroke", "stroke_width"),
+    "star": ("tips", "inner", "to", "blur"),
+    "polygon": ("smooth", "to", "blur"),
+    "line": ("smooth", "width", "blur"),
+    "image": ("fit", "opacity", "radius"),
+}
+
+
+class _Element:
+    """Typed access to one element, with errors that say where the problem is."""
+
+    def __init__(self, raw: Any, where: str) -> None:
+        self.where = where
+        if not isinstance(raw, Mapping):
+            raise SceneError(f"{where}: expected an object, got {type(raw).__name__}")
+        self.raw = raw
+
+    def fail(self, message: str) -> SceneError:
+        return SceneError(f"{self.where}: {message}")
+
+    def check_keys(self, required: Sequence[str], optional: Sequence[str]) -> None:
+        for key in required:
+            if key not in self.raw:
+                raise self.fail(f"missing {key!r}")
+        known = {"type", "note", *required, *optional}
+        for key in self.raw:
+            if key not in known:
+                close = difflib.get_close_matches(str(key), known, 1)
+                hint = f"; did you mean {close[0]!r}?" if close else f"; known: {sorted(known)}"
+                raise self.fail(f"unknown key {key!r}{hint}")
+
+    def number(self, key: str, default: float | None = None, low: float = -1e5) -> float:
+        return self._number(self.raw.get(key, default), key, low)
+
+    def _number(self, value: Any, key: str, low: float = -1e5) -> float:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise self.fail(f"{key!r} must be a number, got {value!r}")
+        if not math.isfinite(value) or not low <= value <= 1e5:
+            raise self.fail(f"{key!r} is out of range: {value!r}")
+        return float(value)
+
+    def numbers(self, key: str, count: int) -> tuple[float, ...]:
+        value = self.raw.get(key)
+        if not isinstance(value, Sequence) or isinstance(value, str) or len(value) != count:
+            raise self.fail(f"{key!r} must be a list of {count} numbers, got {value!r}")
+        return tuple(self._number(v, key) for v in value)
+
+    def box(self) -> Box:
+        x, y, w, h = self.numbers("box", 4)
+        if w <= 0 or h <= 0:
+            raise self.fail("'box' is [x, y, width, height] and needs a positive size")
+        return x, y, w, h
+
+    def points(self, least: int) -> list[tuple[float, float]]:
+        value = self.raw.get("points")
+        if not isinstance(value, Sequence) or isinstance(value, str) or len(value) < least:
+            raise self.fail(f"'points' must be a list of at least {least} [x, y] pairs")
+        out = []
+        for p in value:
+            if not isinstance(p, Sequence) or isinstance(p, str) or len(p) != 2:
+                raise self.fail(f"each point is [x, y], got {p!r}")
+            out.append((self._number(p[0], "points"), self._number(p[1], "points")))
+        smooth = self.raw.get("smooth", False)
+        if not isinstance(smooth, bool):
+            raise self.fail(f"'smooth' must be true or false, got {smooth!r}")
+        return _curve(out, closed=least > 2) if smooth else out
+
+    def string(self, key: str, default: str | None = None) -> str:
+        value = self.raw.get(key, default)
+        if not isinstance(value, str):
+            raise self.fail(f"{key!r} must be text, got {value!r}")
+        return value
+
+    def choice(self, key: str, default: str, options: Sequence[str]) -> str:
+        value = self.string(key, default)
+        if value not in options:
+            raise self.fail(f"{key!r} must be one of {', '.join(options)}; got {value!r}")
+        return value
+
+    def color(self, key: str) -> RGBA:
+        value = self.string(key)
+        digits = value.removeprefix("#")
+        try:
+            if len(digits) not in (6, 8) or not value.startswith("#"):
+                raise ValueError
+            r, g, b, *a = bytes.fromhex(digits)
+        except ValueError:
+            raise self.fail(f"{key!r} must be #RRGGBB or #RRGGBBAA, got {value!r}") from None
+        return r, g, b, a[0] if a else 255
+
+
+class _Renderer:
+    def __init__(self, image: AIImage, base: Path) -> None:
+        self.image = image
+        self.base = base
+        self.out = Rendered(image)
+        self.texts: list[tuple[str, Box]] = []
+
+    def font(self, el: _Element, default: str) -> str:
+        name = el.string("font", default)
+        if name in ("sans", "bold", "mono"):
+            return name
+        path = self.base / name
+        if not path.is_file():
+            raise el.fail(f"font {name!r} is not sans, bold, mono or an existing file")
+        return str(path)
+
+    # Shapes
+
+    def shape(
+        self, el: _Element, bounds: Box, draw: Callable[[AIImage, RGBA], AIImage]
+    ) -> None:
+        """Draw directly, or on a layer when the shape is blurred or a gradient."""
+        color = el.color("color")
+        blur = el.number("blur", 0, low=0)
+        x, y, w, h = bounds
+        margin = blur * 3
+        if (
+            x - margin >= self.image.width
+            or y - margin >= self.image.height
+            or x + w + margin <= 0
+            or y + h + margin <= 0
+        ):
+            self.out.warnings.append(f"{el.where}: lies completely outside the picture")
+            return
+        if "to" not in el.raw and not blur:
+            self.image = draw(self.image, color)
+            return
+        # Only the part the shape can reach is worth blurring.
+        reach = math.ceil(margin) + 3
+        left, top = max(0, math.floor(x) - reach), max(0, math.floor(y) - reach)
+        right = min(self.image.width, math.ceil(x + w) + reach)
+        bottom = min(self.image.height, math.ceil(y + h) + reach)
+        layer = AIImage.new(self.image.width, self.image.height, CLEAR)
+        if "to" in el.raw:
+            cover = draw(layer, (255, 255, 255, 255)).to_numpy(copy=False)
+            cover = cover[top:bottom, left:right, 3].astype(np.float32)
+            rows = np.arange(top, bottom, dtype=np.float32)
+            t = np.clip((rows - y) / max(h, 1), 0, 1)[:, None]
+            start, end = np.float32(color), np.float32(el.color("to"))
+            ramp = (start + (end - start) * t)[:, None, :]
+            pixels = np.broadcast_to(ramp, (*cover.shape, 4)).copy()
+            pixels[..., 3] *= cover / 255
+            layer = AIImage.from_numpy(np.rint(pixels).astype(np.uint8))
+        else:
+            layer = draw(layer, color).crop(left, top, right - left, bottom - top)
+        self.image = self.image.alpha_composite(layer.blur(blur) if blur else layer, left, top)
+
+    def stroke(self, el: _Element, draw: Callable[[AIImage, RGBA, float], AIImage]) -> None:
+        """Outline just inside the edge, made by cutting a smaller copy out."""
+        if "stroke" not in el.raw:
+            return
+        width = el.number("stroke_width", 2, low=0.1)
+        r, g, b, a = el.color("stroke")
+        layer = AIImage.new(self.image.width, self.image.height, CLEAR)
+        white = (255, 255, 255, 255)
+        outer = draw(layer, white, 0).to_numpy()[..., 3].astype(np.int32)
+        inner = draw(layer, white, width).to_numpy()[..., 3]
+        pixels = np.empty((*outer.shape, 4), np.uint8)
+        pixels[...] = (r, g, b, 0)
+        pixels[..., 3] = np.clip(outer - inner, 0, 255) * a // 255
+        self.image = self.image.alpha_composite(AIImage.from_numpy(pixels))
+
+    def rect(self, el: _Element) -> None:
+        x, y, w, h = (round(v) for v in el.box())
+        w, h = max(w, 1), max(h, 1)
+        radius = el.number("radius", 0, low=0)
+
+        def draw(img: AIImage, color: RGBA, inset: float = 0) -> AIImage:
+            i = round(inset)
+            if w <= 2 * i or h <= 2 * i:
+                return img
+            return img.draw_rounded_rect(
+                x + i, y + i, w - 2 * i, h - 2 * i, max(radius - i, 0), color
+            )
+
+        self.shape(el, (x, y, w, h), draw)
+        self.stroke(el, draw)
+
+    def circle(self, el: _Element) -> None:
+        cx, cy = el.numbers("center", 2)
+        radius = el.number("radius", low=0.1)
+
+        def draw(img: AIImage, color: RGBA, inset: float = 0) -> AIImage:
+            return img.draw_circle(cx, cy, radius - inset, color) if inset < radius else img
+
+        self.shape(el, (cx - radius, cy - radius, 2 * radius, 2 * radius), draw)
+        self.stroke(el, draw)
+
+    def star(self, el: _Element) -> None:
+        cx, cy = el.numbers("center", 2)
+        radius = el.number("radius", low=0.1)
+        tips = int(el.number("tips", 5, low=3))
+        inner = el.number("inner", 0.4, low=0.01)
+        if tips > 100 or inner > 1:
+            raise el.fail("'tips' goes up to 100 and 'inner' up to 1")
+        points = []
+        for i in range(tips * 2):
+            r = radius if i % 2 == 0 else radius * inner
+            angle = math.pi * (i / tips - 0.5)
+            points.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
+        box = (cx - radius, cy - radius, 2 * radius, 2 * radius)
+        self.shape(el, box, lambda img, color: img.draw_polygon(points, color))
+
+    def polygon(self, el: _Element) -> None:
+        points = el.points(3)
+        self.shape(el, _bounds(points), lambda img, color: img.draw_polygon(points, color))
+
+    def line(self, el: _Element) -> None:
+        points = el.points(2)
+        width = el.number("width", 2, low=0.1)
+        x, y, w, h = _bounds(points)
+        bounds = (x - width / 2, y - width / 2, w + width, h + width)
+        self.shape(el, bounds, lambda img, color: img.draw_line(points, color, width))
+
+    def picture(self, el: _Element) -> None:
+        x, y, w, h = (round(v) for v in el.box())
+        path = self.base / el.string("path")
+        fit = el.choice("fit", "contain", ("contain", "cover"))
+        opacity = el.number("opacity", 1, low=0)
+        if opacity > 1:
+            raise el.fail("'opacity' goes from 0 to 1")
+        radius = el.number("radius", 0, low=0)
+        if not 0 < max(w, h) <= MAX_SIDE or min(w, h) < 1:
+            raise el.fail("'box' is too large or too small for a picture")
+        try:
+            src = AIImage.open(path)
+        except (OSError, ValueError) as e:
+            raise el.fail(str(e)) from None
+        if fit == "cover":
+            src = src.resize(w, h, fit="cover")
+        else:
+            scale = min(w / src.width, h / src.height)
+            size = max(1, round(src.width * scale)), max(1, round(src.height * scale))
+            src = src.resize(*size)
+            x, y = x + (w - size[0]) // 2, y + (h - size[1]) // 2
+        if radius or opacity < 1:
+            arr = src.to_numpy()
+            alpha = arr[..., 3] if src.channels == 4 else np.full(arr.shape[:2], 255, np.uint8)
+            hole = AIImage.new(src.width, src.height, CLEAR)
+            corner = hole.draw_rounded_rect(0, 0, src.width, src.height, radius, (0, 0, 0))
+            cover = corner.to_numpy()[..., 3] / 255 * opacity
+            shown = np.rint(alpha * cover).astype(np.uint8)
+            src = AIImage.from_numpy(np.dstack([arr[..., :3], shown]))
+        self.image = self.image.alpha_composite(src, x, y)
+
+    # Text
+
+    def text(self, el: _Element) -> None:
+        text = el.string("text")
+        x, y, w, h = el.box()
+        wanted = el.number("size", low=1)
+        color = el.color("color")
+        font = self.font(el, "sans")
+        align = cast(Align, el.choice("align", "left", ("left", "center", "right")))
+        valign = el.choice("valign", "top", ("top", "middle", "bottom"))
+        leading = el.number("line_height", 1, low=0.5)
+        tracking = el.number("tracking", 0)
+        if wanted > 2000 or leading > 10:
+            raise el.fail("'size' goes up to 2000 and 'line_height' up to 10")
+        if not text.strip():
+            return
+
+        def measured(size: float) -> tuple[int, int]:
+            return measure_text(
+                text, size, font=font, max_width=w, line_height=leading, tracking=tracking
+            )
+
+        def fits(size: float) -> bool:
+            # A word that would have to be broken counts as not fitting.
+            longest = max(
+                measure_text(word, size, font=font, tracking=tracking)[0]
+                for word in text.split()
+            )
+            return longest <= w and measured(size)[1] <= h
+
+        size = wanted
+        while size > 6 and not fits(size):
+            size = max(6.0, size - max(0.5, size * 0.02))
+        tw, th = measured(size)
+        top = y + {"top": 0.0, "middle": (h - th) / 2, "bottom": h - th}[valign]
+        left = x + {"left": 0.0, "center": (w - tw) / 2, "right": w - tw}[align]
+        name = f"{el.where} {_short(text)}"
+        if not fits(size):
+            self.out.warnings.append(f"{name}: does not fit its box even at 6 px")
+        elif size < wanted * 0.9:
+            self.out.warnings.append(
+                f"{name}: shrank from {wanted:g} to {size:.0f} px to fit; "
+                "enlarge the box or shorten the text"
+            )
+        self.place(name, (left, top, tw, th), color, size, asked=wanted)
+        self.image = self.image.draw_text(
+            text,
+            round(x),
+            round(top),
+            size,
+            color,
+            font=font,
+            max_width=w,
+            line_height=leading,
+            tracking=tracking,
+            align=align,
+        )
+
+    def pills(self, el: _Element) -> None:
+        items = el.raw["items"]
+        if (
+            not isinstance(items, Sequence)
+            or isinstance(items, str)
+            or not items
+            or not all(isinstance(i, str) and i.strip() for i in items)
+        ):
+            raise el.fail("'items' must be a list of labels")
+        x, y = el.numbers("at", 2)
+        size = el.number("size", low=4)
+        if size > 500:
+            raise el.fail("'size' goes up to 500")
+        font = self.font(el, "bold")
+        gap = el.number("gap", size * 0.6, low=0)
+        room = el.number("max_width", max(self.image.width - x, 1), low=1)
+        align = el.choice("align", "left", ("left", "center", "right"))
+        fill, color = el.color("fill"), el.color("color")
+
+        height = round(size * 2)
+        rows: list[list[tuple[str, int, int]]] = [[]]
+        used = 0.0
+        for item in items:
+            tw, th = measure_text(item, size, font=font)
+            width = round(tw + size * 1.8)
+            if rows[-1] and used + width > room:
+                rows.append([])
+                used = 0.0
+            rows[-1].append((item, width, th))
+            used += width + gap
+        for row in rows:
+            total = sum(width for _, width, _ in row) + gap * (len(row) - 1)
+            at = x + {"left": 0.0, "center": (room - total) / 2, "right": room - total}[align]
+            for item, width, th in row:
+                left, top = round(at), round(y)
+                self.image = self.image.draw_rounded_rect(
+                    left, top, width, height, height / 2, fill
+                )
+                spot = (left + size * 0.9, top + (height - th) / 2)
+                box = (float(left), float(top), float(width), float(height))
+                letters = (spot[0], spot[1], width - size * 1.8, float(th))
+                self.place(f"{el.where} {_short(item)}", box, color, size, letters)
+                self.image = self.image.draw_text(
+                    item, round(spot[0]), round(spot[1]), size, color, font=font
+                )
+                at += width + gap
+            y += height + gap
+
+    def place(
+        self,
+        name: str,
+        box: Box,
+        color: RGBA,
+        size: float,
+        inner: Box | None = None,
+        asked: float | None = None,
+    ) -> None:
+        """Record a piece of text, and check it against the picture so far.
+
+        ``box`` is the space it takes up, ``inner`` the part the letters cover.
+        """
+        x, y, w, h = box
+        width, height = self.image.size
+        shrunk = f" (asked {asked:g})" if asked and size < asked else ""
+        self.out.layout.append(
+            f"{name}: {size:.0f} px{shrunk} at x={x:.0f} y={y:.0f} {w:.0f}x{h:.0f}"
+        )
+        if x < -1 or y < -1 or x + w > width + 1 or y + h > height + 1:
+            self.out.warnings.append(f"{name}: runs off the edge of the picture")
+        for other, (ox, oy, ow, oh) in self.texts:
+            # Line boxes include some air, so they may touch without colliding.
+            slack = min(h, oh) * 0.18
+            if min(x + w, ox + ow) - max(x, ox) > 2 and (
+                min(y + h, oy + oh) - max(y, oy) > slack
+            ):
+                self.out.warnings.append(f"{name}: overlaps {other}")
+        self.texts.append((name, box))
+
+        x, y, w, h = inner or box
+        left, top = max(0, math.floor(x)), max(0, math.floor(y))
+        area = self.image.to_numpy(copy=False)[
+            top : max(top, math.ceil(y + h)), left : max(left, math.ceil(x + w)), :3
+        ]
+        if area.size == 0:
+            return
+        # The worst tenth of the background decides, not the average.
+        flat = area.reshape(-1, 3)[:: max(1, area.size // 30000)].astype(np.float64)
+        alpha = color[3] / 255
+        ink = np.array(color[:3]) * alpha + flat * (1 - alpha)
+        a, b = _luminance(ink), _luminance(flat)
+        ratios = (np.maximum(a, b) + 0.05) / (np.minimum(a, b) + 0.05)
+        worst = float(np.percentile(ratios, 10))
+        needed = 3.0 if size >= 24 else 4.5
+        if worst < needed:
+            self.out.warnings.append(
+                f"{name}: hard to read, contrast {worst:.1f} where {needed:g} is needed"
+            )
+
+
+def _luminance(rgb: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
+    c = rgb / 255
+    linear = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return cast("np.ndarray[Any, Any]", linear @ np.array([0.2126, 0.7152, 0.0722]))
+
+
+def _bounds(points: Sequence[tuple[float, float]]) -> Box:
+    xs, ys = zip(*points)
+    return min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
+
+
+def _curve(points: list[tuple[float, float]], closed: bool) -> list[tuple[float, float]]:
+    """A rounded path through every point (Catmull-Rom)."""
+    n = len(points)
+    if n < 3:
+        return points
+    out = []
+    for i in range(n if closed else n - 1):
+        at = [i + k if closed else min(max(i + k, 0), n - 1) for k in (-1, 0, 1, 2)]
+        p, a, b, q = (points[j % n] for j in at)
+        steps = min(64, max(2, math.ceil(math.dist(a, b) / 4)))
+        for t in (s / steps for s in range(steps)):
+            weights = (
+                (-t + 2 * t**2 - t**3) / 2,
+                (2 - 5 * t**2 + 3 * t**3) / 2,
+                (t + 4 * t**2 - 3 * t**3) / 2,
+                (t**3 - t**2) / 2,
+            )
+            out.append(
+                (
+                    sum(w * v[0] for w, v in zip(weights, (p, a, b, q))),
+                    sum(w * v[1] for w, v in zip(weights, (p, a, b, q))),
+                )
+            )
+    return out if closed else [*out, points[-1]]
+
+
+def _short(text: str) -> str:
+    line = " ".join(text.split())
+    return repr(line if len(line) <= 28 else line[:27] + "…")
+
+
+def _background(top: _Element, width: int, height: int) -> AIImage:
+    spec = top.raw["background"]
+    if isinstance(spec, str):
+        color = top.color("background")
+        image = AIImage.new(width, height, color)
+        opaque = color[3] == 255
+    else:
+        el = _Element(spec, "background")
+        el.check_keys(("from", "to"), ("angle",))
+        start, end = el.color("from"), el.color("to")
+        image = AIImage.gradient(width, height, start, end, el.number("angle", 90))
+        opaque = start[3] == end[3] == 255
+    return image.to_rgb() if opaque else image
+
+
+def render(scene: Mapping[str, Any], *, base: str | Path = ".") -> Rendered:
+    """Draw a scene. Font and picture paths are relative to ``base``.
+
+    Raises :class:`SceneError` if the scene is malformed. Anything that can be
+    drawn but looks wrong is listed in the result's ``warnings`` instead.
+    """
+    top = _Element(scene, "scene")
+    top.check_keys(("size", "background", "elements"), ())
+    width, height = (round(v) for v in top.numbers("size", 2))
+    if not (1 <= width <= MAX_SIDE and 1 <= height <= MAX_SIDE):
+        raise top.fail(f"'size' is [width, height], each from 1 to {MAX_SIDE}")
+    elements = scene["elements"]
+    if not isinstance(elements, Sequence) or isinstance(elements, str):
+        raise top.fail("'elements' must be a list")
+    if len(elements) > MAX_ELEMENTS:
+        raise top.fail(f"at most {MAX_ELEMENTS} elements, got {len(elements)}")
+
+    r = _Renderer(_background(top, width, height), Path(base))
+    draw: dict[str, Callable[[_Element], None]] = {
+        "text": r.text,
+        "pills": r.pills,
+        "rect": r.rect,
+        "circle": r.circle,
+        "star": r.star,
+        "polygon": r.polygon,
+        "line": r.line,
+        "image": r.picture,
+    }
+    for i, raw in enumerate(elements):
+        el = _Element(raw, f"elements[{i}]")
+        kind = el.string("type", "")
+        if kind not in draw:
+            raise el.fail(f"unknown type {kind!r}; use one of {', '.join(draw)}")
+        note = raw.get("note")
+        el.where = f"elements[{i}] ({kind}{', ' + _short(str(note)) if note else ''})"
+        el.check_keys(REQUIRED[kind], OPTIONAL[kind])
+        draw[kind](el)
+    r.out.image = r.image
+    return r.out

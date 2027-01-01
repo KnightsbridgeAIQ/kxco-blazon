@@ -1,0 +1,12 @@
+{
+  "name": "kxco-blazon",
+  "description": "Drawing tools for Claude Code by KXCO.",
+  "owner": { "name": "KXCO", "url": "https://kxco.ai" },
+  "plugins": [
+    {
+      "name": "blazon",
+      "source": "./plugin",
+      "description": "Lets Claude draw banners, covers, social posts and cards from a plain-language request."
+    }
+  ]
+}
