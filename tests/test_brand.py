@@ -72,7 +72,7 @@ def test_rules_are_enforced_and_listed_together(tmp_path: Path) -> None:
     code = {"type": "qr", "text": "x", "box": [0, 150, 120, 120]}
     with pytest.raises(SceneError) as e:
         render(scene(off, code, background="#000000"), brand=kit)
-    for part in ("#123456", "'mono' is not", "12 px", "logo is missing", "'background' is #000000"):
+    for part in ("#123456", "'mono' is not a", "12 px", "logo is missing", "'background' is #000000"):
         assert part in str(e.value), part
     assert "give it a 'color'" in str(e.value)
     clear = {"type": "rect", "box": [5, 5, 50, 50], "color": "#00000000", "stroke": "$accent"}

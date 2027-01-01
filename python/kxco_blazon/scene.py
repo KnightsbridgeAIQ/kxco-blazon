@@ -21,7 +21,7 @@ from typing import Any, cast
 
 import numpy as np
 
-from . import AIImage, Align, _core, measure_text, missing_characters
+from . import AIImage, Align, _core, chart, measure_text, missing_characters
 from .brand import PLAIN, SKIP, Brand, BrandError
 
 __all__ = ["Rendered", "SceneError", "render"]
@@ -71,6 +71,9 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "image": ("path", "box"),
     "qr": ("text", "box"),
     "seal": ("url", "box"),
+    "bars": ("box", "labels", "values", "size", "color", "ink"),
+    "lines": ("box", "labels", "series", "size", "ink"),
+    "table": ("box", "columns", "rows", "size", "ink"),
 }
 OPTIONAL: dict[str, tuple[str, ...]] = {
     "text": ("font", "align", "valign", "line_height", "tracking"),
@@ -83,6 +86,9 @@ OPTIONAL: dict[str, tuple[str, ...]] = {
     "image": ("fit", "opacity", "radius"),
     "qr": ("color", "background"),
     "seal": ("color", "background", "label", "radius"),
+    "bars": ("direction", "highlight", "rest", "prefix", "suffix", "decimals", "font"),
+    "lines": ("zero", "grid", "width", "prefix", "suffix", "decimals", "font"),
+    "table": ("grid", "font", "head_font"),
 }
 
 
@@ -266,8 +272,8 @@ class _Renderer:
             )
         return Path(path)
 
-    def font(self, el: _Element, default: str) -> str:
-        name = el.string("font", default)
+    def font(self, el: _Element, default: str, key: str = "font") -> str:
+        name = el.string(key, default)
         if name in ("sans", "bold", "mono"):
             return name
         path = self.find(el, name, _font_folders())
@@ -548,6 +554,23 @@ class _Renderer:
         spaced = ("\n" if narrow else " ").join(halves).strip()
         small = min(h * 0.13, room / (5.2 if narrow else 10.6))
         self.text(part("text", text=spaced, font="mono", size=small, **words))
+
+    # Charts
+
+    def assemble(self, el: _Element, parts: list[dict[str, Any]]) -> None:
+        draw = {"text": self.text, "rect": self.rect, "circle": self.circle, "line": self.line}
+        for part in parts:
+            draw[part["type"]](_Element(part, el.where))
+
+    def bars(self, el: _Element) -> None:
+        self.assemble(el, chart.bars(el, self.font(el, "sans")))
+
+    def lines(self, el: _Element) -> None:
+        self.assemble(el, chart.lines(el, self.font(el, "sans")))
+
+    def table(self, el: _Element) -> None:
+        head = self.font(el, "bold", "head_font")
+        self.assemble(el, chart.table(el, self.font(el, "sans"), head))
 
     # Text
 
@@ -910,6 +933,9 @@ def render(
         "image": r.picture,
         "qr": r.qr,
         "seal": r.seal,
+        "bars": r.bars,
+        "lines": r.lines,
+        "table": r.table,
     }
     for i, raw in enumerate(elements):
         if raw is SKIP:

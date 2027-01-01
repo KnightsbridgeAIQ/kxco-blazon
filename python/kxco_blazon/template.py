@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-__all__ = ["TemplateError", "fields", "fill", "included", "load", "versions"]
+__all__ = ["TemplateError", "fields", "fill", "included", "load", "mirror", "versions"]
 
 BLANK = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 MAX_VERSIONS = 20
@@ -101,7 +101,8 @@ def versions(scene: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
         "versions": {"story": {"size": [1080, 1920], "elements": {
             "headline": {"box": [90, 400, 900, 500]}, "badge": null}}}
 
-    ``null`` leaves the element out.
+    ``null`` leaves the element out. ``"mirror": true`` turns the layout round first,
+    for a version in Arabic or Hebrew.
     """
     main = {k: v for k, v in scene.items() if k != "versions"}
     out = {"": main}
@@ -121,18 +122,72 @@ def versions(scene: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
         if not isinstance(version, Mapping) or not version:
             raise TemplateError(f"{where}: must be an object saying what differs")
         changes = version.get("elements", {})
-        if not version.keys() <= {"size", "background", "elements"} or not isinstance(changes, Mapping):
-            raise TemplateError(f"{where}: takes 'size', 'background' and 'elements' (an object)")
+        if not version.keys() <= {"size", "background", "elements", "mirror"} or not isinstance(changes, Mapping):
+            raise TemplateError(f"{where}: takes 'size', 'background', 'mirror' and 'elements' (an object)")
         for key, change in changes.items():
             if key not in names:
                 raise TemplateError(f"{where}: no element has the id {str(key)[:60]!r}")
             if change is not None and (not isinstance(change, Mapping) or "type" in change):
                 raise TemplateError(f"{where}: {key!r} must be null or what changes, not its type")
+        changed: dict[str, Any] = {k: version[k] for k in ("size", "background") if k in version}
+        flip = version.get("mirror", False)
+        if not isinstance(flip, bool):
+            raise TemplateError(f"{where}: 'mirror' must be true or false")
+        # Turned round first, so that changes are written as they should end up.
+        laid = mirror(main)["elements"] if flip else elements
+        if flip and "background" not in changed:
+            changed["background"] = mirror(main).get("background")
         kept = []
-        for element in elements:
+        for element in laid:
             change = changes.get(element.get("id"), {}) if isinstance(element, Mapping) else {}
             if change is not None:
                 kept.append({**element, **change} if change else element)
-        changed = {k: version[k] for k in ("size", "background") if k in version}
         out[str(name)] = {**main, **changed, "elements": kept}
+    return out
+
+
+def _number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _pair(value: Any) -> bool:
+    return isinstance(value, list) and len(value) == 2 and all(map(_number, value))
+
+
+def mirror(scene: Mapping[str, Any]) -> dict[str, Any]:
+    """The scene laid out from right to left.
+
+    Positions and alignment turn round. Pictures, charts and letters do not.
+    Anything malformed is left alone, for the renderer to report.
+    """
+    out = dict(scene)
+    size, elements = scene.get("size"), scene.get("elements")
+    if not _pair(size) or not isinstance(elements, list):
+        return out
+    wide = scene["size"][0]
+    other = {"left": "right", "right": "left"}
+    ground = scene.get("background")
+    if isinstance(ground, Mapping) and _number(ground.get("angle", 90)):
+        out["background"] = {**ground, "angle": 180 - ground.get("angle", 90)}
+    turned: list[Any] = []
+    for raw in elements:
+        if not isinstance(raw, Mapping):
+            turned.append(raw)
+            continue
+        el = dict(raw)
+        box, at, points = el.get("box"), el.get("at"), el.get("points")
+        if isinstance(box, list) and len(box) == 4 and all(map(_number, box)):
+            el["box"] = [wide - box[0] - box[2], *box[1:]]
+        if _pair(el.get("center")):
+            el["center"] = [wide - raw["center"][0], raw["center"][1]]
+        if isinstance(points, list) and all(map(_pair, points)):
+            el["points"] = [[wide - x, y] for x, y in points]
+        if _pair(at) and _number(el.get("max_width", 0)):
+            room = el.get("max_width", wide - raw["at"][0])
+            el["at"], el["max_width"] = [wide - raw["at"][0] - room, raw["at"][1]], room
+        if el.get("type") in ("text", "pills") and isinstance(el.get("align", "left"), str):
+            align = el.get("align", "left")
+            el["align"] = other.get(align, align)
+        turned.append(el)
+    out["elements"] = turned
     return out

@@ -16,6 +16,8 @@
 - Templates with `{{fields}}`, filled in with `--set`. `new` lists and copies the five
   that are included.
 - `versions`: one scene in several sizes, each with its own layout. `--only` draws one.
+- `"mirror": true` turns a version round for right-to-left languages.
+- `bars`, `lines` and `table` elements, with exact figures on the marks.
 - `batch` draws a picture for each row of a CSV file, seals each, writes a page for checking
   it (`--pages`), and puts one record on Armature for all of them (`--record`).
 

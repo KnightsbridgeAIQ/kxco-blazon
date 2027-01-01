@@ -76,6 +76,9 @@ which the app covers with its own buttons. Artwork can run to every edge.
 | `image` | `path`, `box` | `fit` (contain, cover), `opacity`, `radius` |
 | `qr` | `text`, `box` | `color` (#000000), `background` (#FFFFFF) |
 | `seal` | `url`, `box` | `label` (Sealed), `color`, `background`, `radius` |
+| `bars` | `box`, `labels`, `values`, `size`, `color`, `ink` | `direction` (across, up), `highlight`, `rest`, `prefix`, `suffix`, `decimals`, `font` |
+| `lines` | `box`, `labels`, `series` [{`name`, `values`, `color`}, ...], `size`, `ink` | `zero`, `grid`, `width`, `prefix`, `suffix`, `decimals`, `font` |
+| `table` | `box`, `columns`, `rows`, `size`, `ink` | `grid`, `font`, `head_font` |
 
 - **Text:** `size` is the largest size you want. The text wraps inside `box` and
   shrinks until it fits, so give each text its own box and leave gaps between
@@ -113,8 +116,26 @@ which the app covers with its own buttons. Artwork can run to every edge.
 
 Generate long element lists (grids, patterns, charts, illustrations) with a short
 script rather than by hand. For a figure or an animal, define half of it as flat
-polygons around a centre line, mirror them, and colour the far half a shade darker. A real chart needs real data; label a decorative one as such to the
-user.
+polygons around a centre line, mirror them, and colour the far half a shade darker. Charts have their own elements, below.
+
+## Charts and tables
+
+`size` is the text size throughout and `ink` the colour of text and axes.
+
+- **`bars`** compares amounts. Bars start at zero and each carries its figure. Use `across`
+  for long labels, `up` for a few short ones or for periods. To make one point, list the
+  bars that matter in `highlight` and give the others a quiet colour in `rest`. Sort by
+  amount unless the labels have an order of their own.
+- **`lines`** shows change over time: up to four, each named at its end. `null` leaves a
+  gap. `labels` must be evenly spaced in time. The scale does not start at zero unless
+  `"zero": true`, so say so if a small change could look large. Colours must differ
+  clearly. For two measures with different units, make two charts.
+- **`table`** is for looking figures up. Numbers in a column are written alike and lined up.
+- `prefix` (such as $), `suffix` (%, bn) and `decimals` set how figures are written.
+
+Use real figures only and copy them exactly. Put a headline above that says what the chart
+shows, and the source and date below. Never make up data; if it is an example, write
+"Sample data" in the picture.
 
 ## Brand kits
 
@@ -164,6 +185,14 @@ Give the elements an `"id"` and list the other versions under `"versions"`, each
 
 Lay each size out for its own shape rather than squeezing the first one in, and look at
 every picture. `--only story` draws just that one.
+
+A translation is a version as well: give each text element its new `text`. For Arabic or
+Hebrew add `"mirror": true`, which turns the layout round; `box` values you then write are
+the final ones. Have a speaker of the language check it before it is published.
+
+```json
+"versions": { "ar": { "mirror": true, "elements": { "headline": { "text": "..." } } } }
+```
 
 ## Many pictures from a table
 

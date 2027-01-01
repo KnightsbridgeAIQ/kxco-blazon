@@ -102,6 +102,14 @@ A brand kit is a folder with a `brand.json`: colours, fonts, logo and rules. One
 then serves any brand, and a picture that breaks the rules is not drawn. Sign the kit and
 an altered one is refused too. The guide has the format.
 
+## Charts, tables and languages
+
+`bars`, `lines` and `table` elements draw from the figures you give, with each amount
+written on the chart. They follow the brand kit, and bars always start at zero.
+
+`versions` holds one design in several sizes or languages, all drawn by one command.
+`"mirror": true` turns a layout round for Arabic and Hebrew.
+
 ## Sealed pictures
 
 A seal proves which key vouched for a picture and that not one byte has changed since.

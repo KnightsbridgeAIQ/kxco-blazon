@@ -24,7 +24,15 @@ __all__ = ["PLAIN", "Brand", "BrandError"]
 KIND = "kxco-blazon-brand/1"
 FILE, SIGNATURE = "brand.json", "brand.seal.json"
 BUILT_IN = ("sans", "bold", "mono")
-COLOR_KEYS = ("color", "to", "stroke", "fill", "background")
+COLOR_KEYS = ("color", "to", "stroke", "fill", "background", "ink", "rest", "grid")
+#: Fonts used where a scene names none.
+DEFAULT_FONTS = {
+    "text": {"font": "sans"},
+    "pills": {"font": "bold"},
+    "bars": {"font": "sans"},
+    "lines": {"font": "sans"},
+    "table": {"font": "sans", "head_font": "bold"},
+}
 NAME = re.compile(r"[a-z][a-z0-9_-]{0,39}")
 TOKEN = re.compile(r"\$([A-Za-z0-9_-]+)(?:@([0-9A-Fa-f]{2}))?")
 MAX_FILE = 64 << 20
@@ -189,13 +197,22 @@ class Brand:
                     judge(el[key], where, key)
                 elif self.rules.get("colors") and kind in ("qr", "seal") and key in ("color", "background"):
                     broken.append(f"{where}: give it a {key!r} from the kit")
-            font = el.get("font")
-            if isinstance(font, str) and font.startswith("$"):
-                el["font"] = font = self._look_up("font", self.fonts, font[1:], where)
-            if kind in ("text", "pills") and self.rules.get("fonts"):
-                used = font if font is not None else {"text": "sans", "pills": "bold"}[kind]
-                if used not in fonts:
-                    broken.append(f"{where}: font {str(used)[:60]!r} is not a {self.name} font")
+            series = el.get("series")
+            if isinstance(series, list):
+                el["series"] = series = [dict(s) if isinstance(s, Mapping) else s for s in series]
+                for j, one in enumerate(series):
+                    if isinstance(one, dict) and "color" in one:
+                        one["color"] = self._color(one["color"], f"{where}: series[{j}]")
+                        judge(one["color"], f"{where}: series[{j}]", "color")
+            defaults = DEFAULT_FONTS.get(kind, {}) if isinstance(kind, str) else {}
+            for key in ("font", "head_font"):
+                font = el.get(key)
+                if isinstance(font, str) and font.startswith("$"):
+                    el[key] = font = self._look_up("font", self.fonts, font[1:], where)
+                if self.rules.get("fonts") and key in defaults:
+                    used = defaults[key] if font is None else font
+                    if used not in fonts:
+                        broken.append(f"{where}: {key} {str(used)[:60]!r} is not a {self.name} font")
             path = el.get("path")
             if isinstance(path, str) and path.startswith("$"):
                 if self is PLAIN:
