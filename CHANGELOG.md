@@ -20,6 +20,8 @@
 - `bars`, `lines` and `table` elements, with exact figures on the marks.
 - PDF output for print, with shapes and letters as outlines: `--width 210mm` sets the printed
   size and `--bleed 3mm` the part that is trimmed off. PDFs can be sealed too.
+- `connect`: a connector (MCP server) for chat apps that cannot run commands. It works in one
+  folder, and can draw with a brand kit and seal every picture.
 - `batch` draws a picture for each row of a CSV file, seals each, writes a page for checking
   it (`--pages`), and puts one record on Armature for all of them (`--record`).
 

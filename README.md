@@ -24,7 +24,8 @@ Blazon draws it.
   changes the title and nothing else.
 
 It works with any AI that can write a file and run a command. There is a one-step
-add-on for Claude Code, which is the agent it has been tested with so far.
+add-on for Claude Code, which is the agent it has been tested with so far, and a connector
+for chat apps.
 
 It does not make photographs, people or realistic scenes. Those need an image model.
 
@@ -49,8 +50,23 @@ Then tell your agent, in the chat or in its instructions file (`AGENTS.md`,
 
 Then ask for a picture. Claude installs the Python package the first time.
 
-Both need Python 3.10 or later. A chat app that cannot run commands cannot use Blazon
-directly.
+### Chat apps
+
+An app that cannot run commands but takes MCP connectors, such as Claude Desktop, can use
+Blazon too. Install the package, make a folder for the pictures, and add this to the app's
+connector settings:
+
+```json
+{ "mcpServers": { "blazon": {
+  "command": "kxco-blazon", "args": ["connect", "C:\\Users\\you\\Pictures\\Blazon"]
+} } }
+```
+
+The connector runs on your machine and reads and writes only in that folder (fonts aside).
+It does not replace a file it did not make unless the assistant is told to. `--brand FOLDER` draws with your brand kit
+and `--seal KEY` seals every picture, without showing the key to the assistant.
+
+All of these need Python 3.10 or later.
 
 ## What it looks like
 

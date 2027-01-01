@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from . import __version__, batch, chain, pdf, seal, template
+from . import __version__, batch, chain, connector, pdf, seal, template
 from .brand import Brand
 from .scene import render
 
@@ -83,7 +83,7 @@ def _draw(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="kxco-blazon",
         description="Draw a JSON scene as a PNG, JPEG, WebP or PDF.",
-        epilog="Other commands: new, batch, brand, keygen, seal, verify. Each has its own --help.",
+        epilog="Other commands: new, batch, brand, keygen, seal, verify, connect. Each has its own --help.",
     )
     parser.add_argument("scene", help='scene file, or "-" for standard input')
     parser.add_argument("output", help="picture to write")
@@ -396,6 +396,28 @@ def _brand(argv: Sequence[str]) -> int:
     return 0
 
 
+def _connect(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="kxco-blazon connect",
+        description="Let a chat assistant draw: an MCP server on standard input and output. "
+        "The assistant's app starts this, not you.",
+    )
+    parser.add_argument("folder", help="the one folder it reads from and saves pictures in")
+    _kit_options(parser)
+    parser.add_argument("--seal", metavar="KEY", help="seal every picture with the key in this folder")
+    args = parser.parse_args(argv)
+    folder = Path(args.folder).absolute()
+    if not folder.is_dir():
+        raise ValueError(f"{folder}: no such folder; make it first")
+    brand = _kit(parser, args)
+    key = seal.Key.load(args.seal) if args.seal else None
+    incoming, outgoing = sys.stdin.buffer, sys.stdout.buffer
+    # Nothing but messages may reach the other side.
+    sys.stdout = sys.stderr
+    connector.serve(connector.Connector(folder, args.allow, brand, key), incoming, outgoing)
+    return 0
+
+
 COMMANDS: dict[str, Callable[[Sequence[str]], int]] = {
     "new": _new,
     "batch": _batch,
@@ -403,6 +425,7 @@ COMMANDS: dict[str, Callable[[Sequence[str]], int]] = {
     "keygen": _keygen,
     "seal": _seal,
     "verify": _verify,
+    "connect": _connect,
 }
 
 
