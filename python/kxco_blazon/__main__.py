@@ -10,7 +10,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from . import __version__, chain, seal
+from . import __version__, chain, seal, template
+from .brand import Brand
 from .scene import render
 
 FORMATS = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp"}
@@ -57,7 +58,7 @@ def _draw(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="kxco-blazon",
         description="Draw a JSON scene as a PNG, JPEG or WebP.",
-        epilog="Other commands: keygen, seal, verify. Each has its own --help.",
+        epilog="Other commands: new, brand, keygen, seal, verify. Each has its own --help.",
     )
     parser.add_argument("scene", help='scene file, or "-" for standard input')
     parser.add_argument("output", help="picture to write")
@@ -68,6 +69,19 @@ def _draw(argv: Sequence[str]) -> int:
         default=[],
         help="let the scene use files in this folder too; can be repeated",
     )
+    parser.add_argument("--brand", metavar="FOLDER", help="brand kit to draw with")
+    parser.add_argument(
+        "--brand-signer",
+        metavar="KEY",
+        help="refuse the kit unless this signer signed it: public key file or fingerprint",
+    )
+    parser.add_argument(
+        "--set",
+        metavar="NAME=VALUE",
+        action="append",
+        default=[],
+        help="fill in a field of a template; can be repeated",
+    )
     parser.add_argument("--seal", metavar="KEY", help="seal the picture with the key in this folder")
     _record_options(parser)
     parser.add_argument("--guide", action=_Guide, nargs=0, help="print the guide for AI agents")
@@ -75,6 +89,14 @@ def _draw(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
     if not args.seal and (args.record or args.title):
         parser.error("--record and --title go with --seal")
+    if args.brand_signer and not args.brand:
+        parser.error("--brand-signer goes with --brand")
+    values = {}
+    for pair in args.set:
+        name, equals, value = pair.partition("=")
+        if not equals:
+            parser.error(f"--set takes NAME=VALUE, got {pair!r}")
+        values[name] = value
 
     if args.scene == "-":
         raw, base = sys.stdin.buffer.read(), Path(".")
@@ -83,10 +105,16 @@ def _draw(argv: Sequence[str]) -> int:
     output = Path(args.output)
     kind: Any = FORMATS.get(output.suffix.lower())
     scene = json.loads(raw.decode("utf-8-sig"))
+    if isinstance(scene, dict) and ("fields" in scene or values):
+        scene = template.fill(scene, values)
+    signer = seal.trusted_key(args.brand_signer) if args.brand_signer else None
+    brand = Brand.load(args.brand, signer=signer) if args.brand else None
     key = seal.Key.load(args.seal) if args.seal else None
     seal_id = seal.new_id() if key else None
     white = (255, 255, 255) if kind == "jpeg" else None
-    result = render(scene, base=base, allow=args.allow, flatten=white, seal_id=seal_id)
+    result = render(
+        scene, base=base, allow=args.allow, flatten=white, seal_id=seal_id, brand=brand
+    )
     image = result.image
     if key and seal_id:
         if kind is None:
@@ -209,7 +237,56 @@ def _verify(argv: Sequence[str]) -> int:
     return 0
 
 
+def _new(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="kxco-blazon new",
+        description="Copy a ready-made template to edit, or list them all.",
+    )
+    parser.add_argument("template", nargs="?", help="name of the template")
+    parser.add_argument("scene", nargs="?", help="scene file to write")
+    args = parser.parse_args(argv)
+    for name in [args.template] if args.template else template.included():
+        scene = template.load(name)
+        width, height = scene["size"]
+        print(f"{name} ({width}x{height})")
+        for key, entry in template.fields(scene).items():
+            default = f" [{entry['default']}]" if "default" in entry else ""
+            print(f"  {key}: {entry.get('about', '')}{default}")
+    if args.scene:
+        with open(args.scene, "xb") as f:
+            f.write((template.FOLDER / f"{args.template}.scene.json").read_bytes())
+        print(f"wrote {args.scene}; draw it with --set NAME=VALUE for each field")
+    return 0
+
+
+def _brand(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="kxco-blazon brand", description="Check a brand kit, show it, or sign it."
+    )
+    parser.add_argument("folder", help="folder holding brand.json")
+    parser.add_argument("--sign", metavar="KEY", help="sign the kit with the key in this folder")
+    parser.add_argument(
+        "--signer", metavar="KEY", help="check that this signer signed it: public key or fingerprint"
+    )
+    args = parser.parse_args(argv)
+    brand = Brand.load(args.folder, signer=seal.trusted_key(args.signer) if args.signer else None)
+    print(brand.name)
+    for what, table in (("colour", brand.colors), ("font", brand.fonts), ("image", brand.images)):
+        for name, value in table.items():
+            print(f"  {what} ${name}: {value}")
+    for name, value in brand.rules.items():
+        print(f"  rule {name}: {json.dumps(value)}")
+    if args.signer:
+        print("signed by that signer, and unchanged since")
+    if args.sign:
+        key = seal.Key.load(args.sign)
+        print(f"signed by key {key.kid}; signature in {brand.sign(key)}")
+    return 0
+
+
 COMMANDS: dict[str, Callable[[Sequence[str]], int]] = {
+    "new": _new,
+    "brand": _brand,
     "keygen": _keygen,
     "seal": _seal,
     "verify": _verify,

@@ -22,6 +22,7 @@ from typing import Any, cast
 import numpy as np
 
 from . import AIImage, Align, _core, measure_text, missing_characters
+from .brand import PLAIN, SKIP, Brand, BrandError
 
 __all__ = ["Rendered", "SceneError", "render"]
 
@@ -231,6 +232,7 @@ class _Renderer:
         self.texts: list[tuple[str, Box]] = []
         self.shapes: list[tuple[str, Box]] = []
         self.inks: list[_Ink] = []
+        self.sizes: list[tuple[str, float]] = []
         self.work = self.letters = self.labels = self.corners = 0
 
     def spend(self, el: _Element, region: int = 0) -> None:
@@ -731,6 +733,7 @@ class _Renderer:
         ``box`` is the space it takes up, ``inner`` the part the letters cover.
         """
         x, y, w, h = box
+        self.sizes.append((name, size))
         width, height = self.image.size
         shrunk = f" (asked {asked:g})" if asked and size < asked else ""
         self.out.layout.append(
@@ -841,6 +844,7 @@ def render(
     allow: Sequence[str | Path] = (),
     flatten: tuple[int, int, int] | None = None,
     seal_id: str | None = None,
+    brand: Brand | None = None,
 ) -> Rendered:
     """Draw a scene. Font and picture paths are relative to ``base``.
 
@@ -849,11 +853,14 @@ def render(
     put behind a transparent background, for formats that have no transparency.
     ``seal_id`` is the id a "seal" element shows; pass the same one to
     :func:`kxco_blazon.seal.seal` afterwards.
+    ``brand`` supplies what ``$`` names stand for, and its rules are enforced.
 
     Raises :class:`SceneError` if the scene is malformed. Anything that can be
     drawn but looks wrong is listed in the result's ``warnings`` instead.
     """
     top = _Element(scene, "scene")
+    if "fields" in scene:
+        raise top.fail("this is a template; fill it in first (--set name=value)")
     top.check_keys(("size", "background", "elements"), ())
     width, height = (round(v) for v in top.numbers("size", 2))
     if not (1 <= width <= MAX_SIDE and 1 <= height <= MAX_SIDE):
@@ -866,6 +873,15 @@ def render(
     if len(elements) > MAX_ELEMENTS:
         raise top.fail(f"at most {MAX_ELEMENTS} elements, got {len(elements)}")
 
+    kit = brand or PLAIN
+    try:
+        scene, broken = kit.apply(scene)
+    except BrandError as e:
+        raise SceneError(str(e)) from None
+    if kit.folder is not None:
+        allow = [*allow, kit.folder]
+    top = _Element(scene, "scene")
+    elements = scene["elements"]
     image = _background(top, width, height)
     clear = flatten is not None and image.channels == 4
     r = _Renderer(image.to_rgb(flatten) if clear else image, Path(base), allow, seal_id)
@@ -887,6 +903,8 @@ def render(
         "seal": r.seal,
     }
     for i, raw in enumerate(elements):
+        if raw is SKIP:
+            continue
         el = _Element(raw, f"elements[{i}]")
         kind = el.string("type", "")
         if kind not in draw:
@@ -895,6 +913,13 @@ def render(
         el.where = f"elements[{i}] ({kind}{', ' + _short(str(note)) if note else ''})"
         el.check_keys(REQUIRED[kind], OPTIONAL[kind])
         draw[kind](el)
+    smallest = float(kit.rules.get("min_text", 0))
+    for name, size in r.sizes:
+        if size < smallest:
+            broken.append(f"{name}: {size:.0f} px, and {kit.name} text is at least {smallest:g} px")
+    if broken:
+        more = f"\n  and {len(broken) - 20} more" if len(broken) > 20 else ""
+        raise SceneError(f"not in the {kit.name} style:\n  " + "\n  ".join(broken[:20]) + more)
     r.check_covered()
     r.out.image = r.image
     return r.out

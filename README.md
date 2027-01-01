@@ -89,6 +89,19 @@ drawing work are all capped, so a hostile scene ends in an error. To serve stran
 still run Blazon with a time and memory limit: the heaviest scenes allowed take around
 half a minute and 1 GB.
 
+## Brand kits and templates
+
+```bash
+kxco-blazon new certificate award.scene.json     # copy a template; `new` alone lists them
+kxco-blazon award.scene.json award.png --brand ourbrand \
+  --set name="Sample Person" --set reason="has completed the course" \
+  --set issuer="Example Ltd" --set date="1 January 2027"
+```
+
+A brand kit is a folder with a `brand.json`: colours, fonts, logo and rules. One design
+then serves any brand, and a picture that breaks the rules is not drawn. Sign the kit and
+an altered one is refused too. The guide has the format.
+
 ## Sealed pictures
 
 A seal proves which key vouched for a picture and that not one byte has changed since.

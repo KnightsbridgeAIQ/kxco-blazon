@@ -1,0 +1,24 @@
+{
+  "fields": {
+    "title": { "about": "Kind of certificate", "default": "Certificate of completion" },
+    "name": "Who it is for",
+    "reason": "What they did, as a sentence that follows the name",
+    "issuer": "Who issues it",
+    "date": "Date, written out"
+  },
+  "size": [1754, 1240],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [48, 48, 1658, 1144], "color": "#00000000", "stroke": "$accent", "stroke_width": 3 },
+    { "type": "rect", "box": [64, 64, 1626, 1112], "color": "#00000000", "stroke": "$accent", "stroke_width": 1 },
+    { "type": "image", "path": "$logo", "box": [737, 120, 280, 110] },
+    { "type": "text", "text": "{{title}}", "box": [200, 285, 1354, 60], "size": 42, "font": "$body", "tracking": 3, "color": "$accent", "align": "center" },
+    { "type": "text", "text": "{{name}}", "box": [120, 385, 1514, 170], "size": 104, "font": "$heading", "color": "$ink", "align": "center", "valign": "middle" },
+    { "type": "rect", "box": [777, 590, 200, 4], "color": "$accent" },
+    { "type": "text", "text": "{{reason}}", "box": [327, 640, 1100, 180], "size": 42, "font": "$body", "line_height": 1.15, "color": "$ink", "align": "center" },
+    { "type": "line", "points": [[180, 1020], [680, 1020]], "color": "$muted", "width": 2 },
+    { "type": "text", "text": "{{issuer}}", "box": [180, 1036, 500, 60], "size": 32, "font": "$body", "color": "$ink" },
+    { "type": "line", "points": [[1074, 1020], [1574, 1020]], "color": "$muted", "width": 2 },
+    { "type": "text", "text": "{{date}}", "box": [1074, 1036, 500, 60], "size": 32, "font": "$body", "color": "$ink", "align": "right" }
+  ]
+}
