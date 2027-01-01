@@ -1,6 +1,6 @@
 {
   "name": "blazon",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lets Claude draw banners, covers, social posts and cards from a plain-language request.",
   "author": { "name": "KXCO", "url": "https://kxco.ai" },
   "homepage": "https://github.com/KnightsbridgeAIQ/kxco-blazon",
