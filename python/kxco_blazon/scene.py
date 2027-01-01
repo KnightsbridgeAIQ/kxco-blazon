@@ -21,7 +21,7 @@ from typing import Any, cast
 
 import numpy as np
 
-from . import AIImage, Align, _core, chart, measure_text, missing_characters
+from . import AIImage, Align, _core, chart, measure_text, missing_characters, pdf
 from .brand import PLAIN, SKIP, Brand, BrandError
 
 __all__ = ["Rendered", "SceneError", "render"]
@@ -58,6 +58,8 @@ class Rendered:
     warnings: list[str] = field(default_factory=list)
     #: Where each text ended up and at what size.
     layout: list[str] = field(default_factory=list)
+    #: The same picture as a PDF file, if a paper size was given.
+    pdf: bytes | None = None
 
 
 REQUIRED: dict[str, tuple[str, ...]] = {
@@ -226,11 +228,21 @@ class _Ink:
 
 #: ``draw(image, color, dx, dy, inset)`` draws a shape moved by ``(-dx, -dy)``.
 _Draw = Callable[[AIImage, RGBA, int, int, float], AIImage]
+#: ``outline(inset)`` is the same shape as PDF path operators.
+_Outline = Callable[[float], str]
 
 
 class _Renderer:
-    def __init__(self, image: AIImage, base: Path, allow: Sequence[str | Path] = (), seal_id: str | None = None) -> None:
+    def __init__(
+        self,
+        image: AIImage,
+        base: Path,
+        allow: Sequence[str | Path] = (),
+        seal_id: str | None = None,
+        page: pdf.Page | None = None,
+    ) -> None:
         self.image = image
+        self.page = page
         self.seal_id = seal_id
         self.base = os.path.abspath(base)
         self.folders = [self.base, *(os.path.abspath(a) for a in allow)]
@@ -283,16 +295,22 @@ class _Renderer:
 
     # Shapes
 
-    def region(self, bounds: Box, reach: int) -> tuple[int, int, int, int]:
-        """The part of the picture within ``reach`` of ``bounds``."""
+    def region(self, bounds: Box, reach: int, past: int = 0) -> tuple[int, int, int, int]:
+        """The part of the picture within ``reach`` of ``bounds``. ``past`` adds a
+        margin around the picture."""
         x, y, w, h = bounds
-        left, top = max(0, math.floor(x) - reach), max(0, math.floor(y) - reach)
-        right = min(self.image.width, math.ceil(x + w) + reach)
-        bottom = min(self.image.height, math.ceil(y + h) + reach)
+        left, top = max(-past, math.floor(x) - reach), max(-past, math.floor(y) - reach)
+        right = min(self.image.width + past, math.ceil(x + w) + reach)
+        bottom = min(self.image.height + past, math.ceil(y + h) + reach)
         return left, top, right, bottom
 
-    def shape(self, el: _Element, bounds: Box, draw: _Draw) -> None:
-        """Draw directly, or on a layer when the shape is blurred or a gradient."""
+    def shape(
+        self, el: _Element, bounds: Box, draw: _Draw, outline: _Outline, pen: float = 0
+    ) -> None:
+        """Draw directly, or on a layer when the shape is blurred or a gradient.
+
+        ``pen`` is the width of a line, whose ``outline`` is then only its course.
+        """
         color = el.color("color")
         blur = el.number("blur", 0, low=0, high=1000)
         if "stroke_width" in el.raw and "stroke" not in el.raw:
@@ -308,12 +326,20 @@ class _Renderer:
             self.out.warnings.append(f"{el.where}: lies completely outside the picture")
             return
         self.shapes.append((el.where, (x - margin, y - margin, w + 2 * margin, h + 2 * margin)))
+        if self.page and not blur:
+            if "to" in el.raw:
+                self.page.shade(outline(0), color, el.color("to"), y, h)
+            elif pen:
+                self.page.line(outline(0), color, pen)
+            else:
+                self.page.fill(outline(0), color)
         if "to" not in el.raw and not blur:
             self.spend(el)
             self.image = draw(self.image, color, 0, 0, 0)
             return
         # Only the part the shape can reach is worth blurring.
-        left, top, right, bottom = self.region(bounds, math.ceil(margin) + 3)
+        past = math.ceil(self.page.bleed) if self.page else 0
+        left, top, right, bottom = self.region(bounds, math.ceil(margin) + 3, past)
         width, height = right - left, bottom - top
         self.spend(el, width * height * (BLUR_COST if blur else 4))
         layer = AIImage.new(width, height, CLEAR)
@@ -329,9 +355,13 @@ class _Renderer:
             layer = AIImage.from_numpy(pixels)
         else:
             layer = draw(layer, color, left, top, 0)
-        self.image = self.image.alpha_composite(layer.blur(blur) if blur else layer, left, top)
+        if blur:
+            layer = layer.blur(blur)
+            if self.page:
+                self.page.image(layer, (left, top, width, height))
+        self.image = self.image.alpha_composite(layer, left, top)
 
-    def stroke(self, el: _Element, bounds: Box, draw: _Draw) -> None:
+    def stroke(self, el: _Element, bounds: Box, draw: _Draw, outline: _Outline) -> None:
         """Outline just inside the edge, made by cutting a smaller copy out."""
         if "stroke" not in el.raw:
             return
@@ -342,6 +372,8 @@ class _Renderer:
             return
         # Anything finer rounds down to nothing at all.
         width = max(width, 0.25)
+        if self.page:
+            self.page.outline(outline(0), outline(width), (r, g, b, a))
         self.spend(el, (right - left) * (bottom - top) * 8)
         layer = AIImage.new(right - left, bottom - top, CLEAR)
         white = (255, 255, 255, 255)
@@ -374,8 +406,13 @@ class _Renderer:
                 x + i - dx, y + i - dy, w - 2 * i, h - 2 * i, max(radius - i, 0), color
             )
 
-        self.shape(el, (x, y, w, h), draw)
-        self.stroke(el, (x, y, w, h), draw)
+        def outline(i: float) -> str:
+            if w <= 2 * i or h <= 2 * i:
+                return ""
+            return pdf.rounded(x + i, y + i, w - 2 * i, h - 2 * i, max(radius - i, 0))
+
+        self.shape(el, (x, y, w, h), draw, outline)
+        self.stroke(el, (x, y, w, h), draw, outline)
 
     def circle(self, el: _Element) -> None:
         cx, cy = el.numbers("center", 2)
@@ -386,9 +423,12 @@ class _Renderer:
                 return img
             return img.draw_circle(cx - dx, cy - dy, radius - inset, color)
 
+        def outline(inset: float) -> str:
+            return "" if inset >= radius else pdf.circle(cx, cy, radius - inset)
+
         box = (cx - radius, cy - radius, 2 * radius, 2 * radius)
-        self.shape(el, box, draw)
-        self.stroke(el, box, draw)
+        self.shape(el, box, draw, outline)
+        self.stroke(el, box, draw, outline)
 
     def star(self, el: _Element) -> None:
         cx, cy = el.numbers("center", 2)
@@ -413,7 +453,7 @@ class _Renderer:
         def draw(img: AIImage, color: RGBA, dx: int, dy: int, _: float) -> AIImage:
             return img.draw_polygon([(x - dx, y - dy) for x, y in points], color)
 
-        self.shape(el, box, draw)
+        self.shape(el, box, draw, lambda _: pdf.polygon(points))
 
     def line(self, el: _Element) -> None:
         points = self.points(el, 2)
@@ -424,7 +464,7 @@ class _Renderer:
         def draw(img: AIImage, color: RGBA, dx: int, dy: int, _: float) -> AIImage:
             return img.draw_line([(px - dx, py - dy) for px, py in points], color, width)
 
-        self.shape(el, bounds, draw)
+        self.shape(el, bounds, draw, lambda _: pdf.polygon(points, closed=False), width)
 
     def picture(self, el: _Element) -> None:
         x, y, w, h = (round(v) for v in el.box())
@@ -445,6 +485,7 @@ class _Renderer:
         except (OSError, ValueError) as e:
             raise el.fail(str(e)) from None
         self.spend(el, src.width * src.height * DECODE_COST + w * h * 4)
+        full = src
         if fit == "cover":
             src = src.resize(w, h, fit="cover")
         else:
@@ -463,6 +504,15 @@ class _Renderer:
         if x >= self.image.width or y >= self.image.height or x + w <= 0 or y + h <= 0:
             self.out.warnings.append(f"{el.where}: lies completely outside the picture")
             return
+        if self.page:
+            sides = (src.width / full.width, src.height / full.height)
+            grow = max(sides) if fit == "cover" else min(sides)
+            wide, high = full.width * grow, full.height * grow
+            spot = (x + (src.width - wide) / 2, y + (src.height - high) / 2, wide, high)
+            clip = pdf.rounded(x, y, src.width, src.height, radius)
+            with path.open("rb") as f:
+                photo = f.read(3) == b"\xff\xd8\xff"
+            self.page.image(full, spot, clip, opacity, photo)
         self.shapes.append((el.where, (x, y, src.width, src.height)))
         self.image = self.image.alpha_composite(src, x, y)
 
@@ -497,12 +547,15 @@ class _Renderer:
                 f"{el.where}: phones need a dark 'color' on a much lighter 'background'"
             )
         grid = np.pad(np.frombuffer(modules, np.uint8).reshape(side, side), 4)
-        grid = grid.repeat(scale, 0).repeat(scale, 1)
+        squares, grid = grid, grid.repeat(scale, 0).repeat(scale, 1)
         pixels = np.where(grid[..., None] == 1, np.uint8(dark[:3]), np.uint8(light[:3]))
         size = cells * scale
         left, top = round(x + (w - size) / 2), round(y + (h - size) / 2)
         if left < 0 or top < 0 or left + size > self.image.width or top + size > self.image.height:
             self.out.warnings.append(f"{el.where}: runs off the edge, so it will not scan")
+        if self.page:
+            self.page.fill(pdf.rounded(left, top, size, size), light)
+            self.page.fill(pdf.modules(squares, left, top, scale), dark)
         self.spend(el, size * size * 4)
         self.image = self.image.alpha_composite(AIImage.from_numpy(pixels), left, top)
         bounds = (float(left), float(top), float(size), float(size))
@@ -624,6 +677,21 @@ class _Renderer:
                     f"{ink.name}: covered by {', '.join(over[:3])}{more}, drawn after it"
                 )
 
+    def check_bleed(self) -> None:
+        """Report shapes that stop right at the edge, where a cut shows paper."""
+        past = self.page.bleed if self.page else 0
+        if past < 1:
+            return
+        width, height = self.image.size
+        for where, (x, y, w, h) in self.shapes:
+            gaps = {"left": x, "top": y, "right": width - x - w, "bottom": height - y - h}
+            short = [side for side, gap in gaps.items() if -past + 1 < gap < 1]
+            if short:
+                self.out.warnings.append(
+                    f"{where}: reaches the {' and '.join(short)} edge; "
+                    f"carry it {math.ceil(past)} px further for the bleed"
+                )
+
     def text(self, el: _Element) -> None:
         text = el.string("text")
         x, y, w, h = el.box()
@@ -670,6 +738,12 @@ class _Renderer:
                 "enlarge the box or shorten the text"
             )
         self.place(name, (left, top, tw, th), color, size, asked=wanted)
+
+        if self.page:
+            letters = _core.text_outline(
+                text, x, top, size, font, w, leading, tracking, align
+            )
+            self.page.fill(letters, color)
 
         def draw() -> AIImage:
             return self.image.draw_text(
@@ -731,6 +805,9 @@ class _Renderer:
                     left, top, width, height, height / 2, fill
                 )
                 spot = (left + size * 0.9, top + (height - th) / 2)
+                if self.page:
+                    self.page.fill(pdf.rounded(left, top, width, height, height / 2), fill)
+                    self.page.fill(_core.text_outline(item, *spot, size, font), color)
                 box = (float(left), float(top), float(width), float(height))
                 letters = (spot[0], spot[1], width - size * 1.8, float(th))
                 name = f"{el.where} {_short(item)}"
@@ -852,17 +929,22 @@ def _short(text: str) -> str:
     return repr(line if len(line) <= 28 else line[:27] + "…")
 
 
-def _background(top: _Element, width: int, height: int) -> AIImage:
+def _background(top: _Element, width: int, height: int, page: pdf.Page | None) -> AIImage:
     spec = top.raw["background"]
     if isinstance(spec, str):
         color = top.color("background")
         image = AIImage.new(width, height, color)
+        if page:
+            page.backdrop(color, color)
         opaque = color[3] == 255
     else:
         el = _Element(spec, "background")
         el.check_keys(("from", "to"), ("angle",))
         start, end = el.color("from"), el.color("to")
-        image = AIImage.gradient(width, height, start, end, el.number("angle", 90))
+        angle = el.number("angle", 90)
+        image = AIImage.gradient(width, height, start, end, angle)
+        if page:
+            page.backdrop(start, end, angle)
         opaque = start[3] == end[3] == 255
     return image.to_rgb() if opaque else image
 
@@ -875,6 +957,7 @@ def render(
     flatten: tuple[int, int, int] | None = None,
     seal_id: str | None = None,
     brand: Brand | None = None,
+    paper: pdf.Paper | None = None,
 ) -> Rendered:
     """Draw a scene. Font and picture paths are relative to ``base``.
 
@@ -884,6 +967,7 @@ def render(
     ``seal_id`` is the id a "seal" element shows; pass the same one to
     :func:`kxco_blazon.seal.seal` afterwards.
     ``brand`` supplies what ``$`` names stand for, and its rules are enforced.
+    ``paper`` also makes the picture a PDF, in the result's ``pdf``.
 
     Raises :class:`SceneError` if the scene is malformed. Anything that can be
     drawn but looks wrong is listed in the result's ``warnings`` instead.
@@ -914,9 +998,15 @@ def render(
         allow = [*allow, kit.folder]
     top = _Element(scene, "scene")
     elements = scene["elements"]
-    image = _background(top, width, height)
+    try:
+        page = pdf.Page(width, height, paper) if paper else None
+    except ValueError as e:
+        raise top.fail(str(e)) from None
+    if paper and flatten is None:
+        flatten = (255, 255, 255)
+    image = _background(top, width, height, page)
     clear = flatten is not None and image.channels == 4
-    r = _Renderer(image.to_rgb(flatten) if clear else image, Path(base), allow, seal_id)
+    r = _Renderer(image.to_rgb(flatten) if clear else image, Path(base), allow, seal_id, page)
     if clear:
         r.out.warnings.append(
             "background: this format has no transparency, so it was filled in; "
@@ -957,4 +1047,7 @@ def render(
         raise SceneError(f"not in the {kit.name} style:\n  " + "\n  ".join(broken[:20]) + more)
     r.check_covered()
     r.out.image = r.image
+    if page:
+        r.check_bleed()
+        r.out.pdf = page.to_bytes()
     return r.out

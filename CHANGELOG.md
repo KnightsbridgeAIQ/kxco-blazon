@@ -18,6 +18,8 @@
 - `versions`: one scene in several sizes, each with its own layout. `--only` draws one.
 - `"mirror": true` turns a version round for right-to-left languages.
 - `bars`, `lines` and `table` elements, with exact figures on the marks.
+- PDF output for print, with shapes and letters as outlines: `--width 210mm` sets the printed
+  size and `--bleed 3mm` the part that is trimmed off. PDFs can be sealed too.
 - `batch` draws a picture for each row of a CSV file, seals each, writes a page for checking
   it (`--pages`), and puts one record on Armature for all of them (`--record`).
 

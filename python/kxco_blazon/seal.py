@@ -216,7 +216,9 @@ def _format(data: bytes) -> str:
         return "jpeg"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
-    raise SealError("not a PNG, JPEG or WebP picture")
+    if data.startswith(b"%PDF-"):
+        return "pdf"
+    raise SealError("not a PNG, JPEG, WebP or PDF file")
 
 
 def _pixels(data: bytes) -> tuple[int, int, str]:
@@ -290,21 +292,17 @@ def seal(
     seal_id: str | None = None,
     record: Record | None = None,
 ) -> dict[str, Any]:
-    """Seal a finished PNG, JPEG or WebP file, given as bytes.
+    """Seal a finished PNG, JPEG, WebP or PDF file, given as bytes.
 
     ``title`` is signed and public. ``record`` also puts the seal's hash on a
     public ledger, see :meth:`kxco_blazon.chain.Chain.record`. Store the result
     next to the picture, and inside it with :func:`wrap` if it is a PNG.
     """
     bare, _ = unwrap(data)
-    width, height, pixels = _pixels(bare)
-    image = {
-        "format": _format(bare),
-        "sha256": hashlib.sha256(bare).hexdigest(),
-        "width": width,
-        "height": height,
-        "pixels": pixels,
-    }
+    kind = _format(bare)
+    image: dict[str, Any] = {"format": kind, "sha256": hashlib.sha256(bare).hexdigest()}
+    if kind != "pdf":
+        image["width"], image["height"], image["pixels"] = _pixels(bare)
     if title is not None and (len(title) > 200 or not title.isprintable()):
         raise SealError("'title' is one line of up to 200 characters")
     payload = {

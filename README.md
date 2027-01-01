@@ -110,6 +110,16 @@ written on the chart. They follow the brand kit, and bars always start at zero.
 `versions` holds one design in several sizes or languages, all drawn by one command.
 `"mirror": true` turns a layout round for Arabic and Hebrew.
 
+## Print
+
+```bash
+kxco-blazon poster.scene.json poster.pdf --width 420mm --bleed 3mm
+```
+
+A PDF keeps shapes, letters and QR codes as outlines, sharp at any size. Blazon warns where
+something stops at the edge instead of running into the bleed. Colours are RGB. A PDF can be
+sealed like any picture.
+
 ## Sealed pictures
 
 A seal proves which key vouched for a picture and that not one byte has changed since.
