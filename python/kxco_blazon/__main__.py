@@ -205,7 +205,7 @@ def _verify(argv: Sequence[str]) -> int:
             {
                 "genuine": f"{word}: exactly the file that was sealed",
                 "resaved": f"{word}, but saved again: every pixel is as sealed, the file is not",
-                "changed": "CHANGED: this is not the picture that was sealed",
+                "changed": "CHANGED: this is not the file that was sealed, nor a plain copy of it",
                 "forged": "FORGED OR DAMAGED: the signature is wrong",
                 "unsealed": "NOT SEALED: no seal in the picture or next to it",
             }[found.status]
