@@ -133,7 +133,7 @@ class _Element:
         for key in required:
             if key not in self.raw:
                 raise self.fail(f"missing {key!r}")
-        known = {"type", "note", *required, *optional}
+        known = {"type", "note", "id", *required, *optional}
         for key in self.raw:
             if key not in known:
                 close = difflib.get_close_matches(str(key), known, 1)
@@ -537,10 +537,17 @@ class _Renderer:
         if room < h * 0.5:
             return
         words = {"color": color, "box": [left, y + h * 0.2, room, h * 0.34]}
-        self.text(part("text", text=label, font="bold", size=h * 0.24, valign="bottom", **words))
-        words["box"] = [left, y + h * 0.56, room, h * 0.2]
-        spaced = f"{self.seal_id[:8]} {self.seal_id[8:]}".strip()
-        self.text(part("text", text=spaced, font="mono", size=h * 0.13, **words))
+        big = h * 0.24
+        if label.strip():
+            big = max(1.0, min(big, big * room / (measure_text(label, big, font="bold")[0] + 1)))
+        self.text(part("text", text=label, font="bold", size=big, valign="bottom", **words))
+        # The id goes on two lines where one would be too small to read.
+        narrow = room < h * 1.4
+        words["box"] = [left, y + h * 0.56, room, h * 0.36]
+        halves = [self.seal_id[:8], self.seal_id[8:]]
+        spaced = ("\n" if narrow else " ").join(halves).strip()
+        small = min(h * 0.13, room / (5.2 if narrow else 10.6))
+        self.text(part("text", text=spaced, font="mono", size=small, **words))
 
     # Text
 
@@ -861,6 +868,8 @@ def render(
     top = _Element(scene, "scene")
     if "fields" in scene:
         raise top.fail("this is a template; fill it in first (--set name=value)")
+    if "sizes" in scene:
+        raise top.fail("the scene has several sizes; pick one with template.sizes()")
     top.check_keys(("size", "background", "elements"), ())
     width, height = (round(v) for v in top.numbers("size", 2))
     if not (1 <= width <= MAX_SIDE and 1 <= height <= MAX_SIDE):

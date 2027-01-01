@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from . import __version__, chain, seal, template
+from . import __version__, batch, chain, seal, template
 from .brand import Brand
 from .scene import render
 
@@ -21,6 +21,33 @@ class _Guide(argparse.Action):
     def __call__(self, parser: argparse.ArgumentParser, *_: object) -> None:
         print((Path(__file__).parent / "guide.md").read_text(encoding="utf-8"))
         parser.exit()
+
+
+def _kit_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--allow",
+        metavar="FOLDER",
+        action="append",
+        default=[],
+        help="let the scene use files in this folder too; can be repeated",
+    )
+    parser.add_argument("--brand", metavar="FOLDER", help="brand kit to draw with")
+    parser.add_argument(
+        "--brand-signer",
+        metavar="KEY",
+        help="refuse the kit unless this signer signed it: public key file or fingerprint",
+    )
+
+
+def _kit(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Brand | None:
+    if args.brand_signer and not args.brand:
+        parser.error("--brand-signer goes with --brand")
+    signer = seal.trusted_key(args.brand_signer) if args.brand_signer else None
+    return Brand.load(args.brand, signer=signer) if args.brand else None
+
+
+def _recorder(key: seal.Key, relay: str) -> seal.Record:
+    return chain.Chain(key, os.environ.get("KXCO_LICENCE_KEY"), relay=relay).record
 
 
 def _record_options(parser: argparse.ArgumentParser) -> None:
@@ -34,9 +61,7 @@ def _record_options(parser: argparse.ArgumentParser) -> None:
 
 
 def _make_seal(data: bytes, key: seal.Key, args: argparse.Namespace, seal_id: str) -> Any:
-    record = None
-    if args.record:
-        record = chain.Chain(key, os.environ.get("KXCO_LICENCE_KEY"), relay=args.relay).record
+    record = _recorder(key, args.relay) if args.record else None
     return seal.seal(data, key, title=args.title, seal_id=seal_id, record=record)
 
 
@@ -58,23 +83,11 @@ def _draw(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="kxco-blazon",
         description="Draw a JSON scene as a PNG, JPEG or WebP.",
-        epilog="Other commands: new, brand, keygen, seal, verify. Each has its own --help.",
+        epilog="Other commands: new, batch, brand, keygen, seal, verify. Each has its own --help.",
     )
     parser.add_argument("scene", help='scene file, or "-" for standard input')
     parser.add_argument("output", help="picture to write")
-    parser.add_argument(
-        "--allow",
-        metavar="FOLDER",
-        action="append",
-        default=[],
-        help="let the scene use files in this folder too; can be repeated",
-    )
-    parser.add_argument("--brand", metavar="FOLDER", help="brand kit to draw with")
-    parser.add_argument(
-        "--brand-signer",
-        metavar="KEY",
-        help="refuse the kit unless this signer signed it: public key file or fingerprint",
-    )
+    _kit_options(parser)
     parser.add_argument(
         "--set",
         metavar="NAME=VALUE",
@@ -86,11 +99,13 @@ def _draw(argv: Sequence[str]) -> int:
     _record_options(parser)
     parser.add_argument("--guide", action=_Guide, nargs=0, help="print the guide for AI agents")
     parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument(
+        "--size", metavar="NAME", help='draw only this one of the scene\'s sizes ("main" for its own)'
+    )
     args = parser.parse_args(argv)
     if not args.seal and (args.record or args.title):
         parser.error("--record and --title go with --seal")
-    if args.brand_signer and not args.brand:
-        parser.error("--brand-signer goes with --brand")
+    brand = _kit(parser, args)
     values = {}
     for pair in args.set:
         name, equals, value = pair.partition("=")
@@ -107,30 +122,45 @@ def _draw(argv: Sequence[str]) -> int:
     scene = json.loads(raw.decode("utf-8-sig"))
     if isinstance(scene, dict) and ("fields" in scene or values):
         scene = template.fill(scene, values)
-    signer = seal.trusted_key(args.brand_signer) if args.brand_signer else None
-    brand = Brand.load(args.brand, signer=signer) if args.brand else None
     key = seal.Key.load(args.seal) if args.seal else None
-    seal_id = seal.new_id() if key else None
-    white = (255, 255, 255) if kind == "jpeg" else None
-    result = render(
-        scene, base=base, allow=args.allow, flatten=white, seal_id=seal_id, brand=brand
-    )
-    image = result.image
-    if key and seal_id:
-        if kind is None:
-            raise seal.SealError(f"{output}: a sealed picture is a .png, .jpg or .webp file")
-        data = image.to_bytes(kind)
-        _write_sealed(output, data, _make_seal(data, key, args, seal_id))
+    if isinstance(scene, dict) and "sizes" in scene:
+        versions = template.sizes(scene)
     else:
-        image.save(output)
+        versions = {"": scene}
+    if args.size:
+        name = "" if args.size == "main" else args.size
+        if name not in versions:
+            raise ValueError(f"no size {args.size[:60]!r}; there are: main, {', '.join(versions)[2:]}")
+        versions = {name: versions[name]}
+    if key and kind is None:
+        raise seal.SealError(f"{output}: a sealed picture is a .png, .jpg or .webp file")
 
-    print(f"wrote {output} ({image.width}x{image.height})")
-    for line in result.layout:
-        print(f"  {line}")
-    for warning in result.warnings:
-        print(f"warning: {warning}")
-    if not result.warnings:
-        print("no layout problems found")
+    white = (255, 255, 255) if kind == "jpeg" else None
+    drawn = []
+    for name, version in versions.items():
+        seal_id = seal.new_id() if key else None
+        try:
+            result = render(
+                version, base=base, allow=args.allow, flatten=white, seal_id=seal_id, brand=brand
+            )
+        except ValueError as e:
+            raise ValueError(f"size {name!r}: {e}" if name else str(e)) from None
+        path = output.with_name(f"{output.stem}-{name}{output.suffix}") if name else output
+        drawn.append((path, result, seal_id))
+    for path, result, seal_id in drawn:
+        image = result.image
+        if key and seal_id:
+            data = image.to_bytes(kind)
+            _write_sealed(path, data, _make_seal(data, key, args, seal_id))
+        else:
+            image.save(path)
+        print(f"wrote {path} ({image.width}x{image.height})")
+        for line in result.layout:
+            print(f"  {line}")
+        for warning in result.warnings:
+            print(f"warning: {warning}")
+        if not result.warnings:
+            print("no layout problems found")
     return 0
 
 
@@ -259,6 +289,65 @@ def _new(argv: Sequence[str]) -> int:
     return 0
 
 
+def _batch(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="kxco-blazon batch",
+        description="Draw one PNG for each row of a table, into a new folder: all, or none.",
+    )
+    parser.add_argument("template", help="scene file with fields")
+    parser.add_argument("table", help="CSV file (UTF-8) whose first line names the fields")
+    parser.add_argument("folder", help="new folder for the pictures")
+    parser.add_argument("--label", metavar="FIELD", help="field for file names and seal titles")
+    _kit_options(parser)
+    parser.add_argument("--seal", metavar="KEY", help="seal each picture with the key in this folder")
+    parser.add_argument(
+        "--record",
+        action="store_true",
+        help="put one record for the whole batch on Armature; needs KXCO_LICENCE_KEY",
+    )
+    parser.add_argument(
+        "--pages", action="store_true", help="also write a web page for checking each picture"
+    )
+    parser.add_argument("--relay", default=chain.RELAY, help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    if (args.record or args.pages) and not args.seal:
+        parser.error("--record and --pages go with --seal")
+    brand = _kit(parser, args)
+    source = Path(args.template)
+    scene = json.loads(source.read_bytes().decode("utf-8-sig"))
+    if not isinstance(scene, dict):
+        raise ValueError(f"{source}: expected an object")
+    rows = batch.read_table(Path(args.table).read_bytes())
+    extra = [name for name in rows[0] if name not in template.fields(scene)]
+    if extra:
+        print(f"columns not used: {', '.join(extra)}")
+    key = seal.Key.load(args.seal) if args.seal else None
+    done = batch.run(
+        scene,
+        rows,
+        args.folder,
+        base=source.parent,
+        allow=args.allow,
+        brand=brand,
+        key=key,
+        record=_recorder(key, args.relay) if key and args.record else None,
+        label=args.label,
+        pages=args.pages,
+    )
+    print(f"wrote {len(done.files)} pictures to {args.folder}")
+    if key:
+        print(f"each sealed by key {key.kid} ({key.alg})")
+    if done.anchor:
+        print(f"all recorded on Armature together, in block {done.anchor['blockNumber']}")
+    for warning in done.warnings[:50]:
+        print(f"warning: {warning}")
+    if len(done.warnings) > 50:
+        print(f"and {len(done.warnings) - 50} more warnings")
+    if not done.warnings:
+        print("no layout problems found")
+    return 0
+
+
 def _brand(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="kxco-blazon brand", description="Check a brand kit, show it, or sign it."
@@ -286,6 +375,7 @@ def _brand(argv: Sequence[str]) -> int:
 
 COMMANDS: dict[str, Callable[[Sequence[str]], int]] = {
     "new": _new,
+    "batch": _batch,
     "brand": _brand,
     "keygen": _keygen,
     "seal": _seal,

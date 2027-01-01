@@ -14,9 +14,10 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-__all__ = ["TemplateError", "fields", "fill", "included", "load"]
+__all__ = ["TemplateError", "fields", "fill", "included", "load", "sizes"]
 
 BLANK = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+MAX_SIZES = 20
 FOLDER = Path(__file__).parent / "templates"
 
 
@@ -89,3 +90,49 @@ def fill(scene: Mapping[str, Any], values: Mapping[str, str]) -> dict[str, Any]:
         return text[match[1]]
 
     return {k: put(v) for k, v in scene.items() if k != "fields"}
+
+
+def sizes(scene: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every version of a scene that comes in several sizes, by name.
+
+    The scene itself has the name ``""``. Each entry under ``sizes`` gives its own
+    ``size`` and says what differs, by the ``id`` of the element::
+
+        "sizes": {"story": {"size": [1080, 1920], "elements": {
+            "headline": {"box": [90, 400, 900, 500]}, "badge": null}}}
+
+    ``null`` leaves the element out.
+    """
+    main = {k: v for k, v in scene.items() if k != "sizes"}
+    out = {"": main}
+    spec = scene.get("sizes", {})
+    elements = scene.get("elements")
+    if not isinstance(spec, Mapping) or not isinstance(elements, list):
+        raise TemplateError("'sizes' must be an object and 'elements' a list")
+    names = [e.get("id") for e in elements if isinstance(e, Mapping) and "id" in e]
+    if not all(isinstance(n, str) for n in names) or len(set(names)) != len(names):
+        raise TemplateError("each 'id' must be text and used once")
+    if len(spec) > MAX_SIZES:
+        raise TemplateError(f"at most {MAX_SIZES} sizes, got {len(spec)}")
+    for name, version in spec.items():
+        where = f"size {str(name)[:40]!r}"
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", str(name)):
+            raise TemplateError(f"{where}: use a-z, 0-9 and - for the name")
+        if not isinstance(version, Mapping) or "size" not in version:
+            raise TemplateError(f"{where}: needs a 'size'")
+        changes = version.get("elements", {})
+        if not version.keys() <= {"size", "background", "elements"} or not isinstance(changes, Mapping):
+            raise TemplateError(f"{where}: takes 'size', 'background' and 'elements' (an object)")
+        for key, change in changes.items():
+            if key not in names:
+                raise TemplateError(f"{where}: no element has the id {str(key)[:60]!r}")
+            if change is not None and (not isinstance(change, Mapping) or "type" in change):
+                raise TemplateError(f"{where}: {key!r} must be null or what changes, not its type")
+        kept = []
+        for element in elements:
+            change = changes.get(element.get("id"), {}) if isinstance(element, Mapping) else {}
+            if change is not None:
+                kept.append({**element, **change} if change else element)
+        ground = {"background": version["background"]} if "background" in version else {}
+        out[str(name)] = {**main, "size": version["size"], **ground, "elements": kept}
+    return out

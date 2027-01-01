@@ -30,6 +30,7 @@ from . import AIImage, __version__, _core
 __all__ = ["Key", "SealError", "Verdict", "new_id", "read", "seal", "unwrap", "verify", "wrap"]
 
 KIND = "kxco-blazon-seal/1"
+BATCH = "kxco-blazon-batch/1"
 CHAIN_ID = 1111111
 SETS = {2592: "ML-DSA-87", 1952: "ML-DSA-65"}
 #: Ancillary, private, and not to be copied by a program that edits the picture.
@@ -318,6 +319,35 @@ def seal(
 
 # Checking
 
+
+def join(left: bytes, right: bytes) -> bytes:
+    """Parent of two nodes in a batch's tree."""
+    return hashlib.sha256(b"\1" + left + right).digest()
+
+
+def _open_batch(
+    wrapper: Mapping[str, Any], payload_hash: bytes
+) -> tuple[dict[str, Any], str] | None:
+    """The record a batch shares, if this seal really belongs to the batch."""
+    batch = wrapper["batch"]
+    path = batch.get("path") if isinstance(batch, dict) else None
+    if not isinstance(path, list) or len(path) > 64:
+        return None
+    opened = open_envelope({"envelope": batch.get("envelope"), "publicKey": wrapper["publicKey"]})
+    if opened is None:
+        return None
+    payload = read(opened[1])
+    node = hashlib.sha256(b"\0" + payload_hash).digest()
+    for step in path:
+        if not isinstance(step, str) or not re.fullmatch(r"[LR][0-9a-f]{64}", step):
+            return None
+        other = bytes.fromhex(step[1:])
+        node = join(other, node) if step[0] == "L" else join(node, other)
+    if payload.get("type") != BATCH or payload.get("root") != node.hex():
+        return None
+    return opened[0].get("anchor") or {}, hashlib.sha256(opened[1]).hexdigest()
+
+
 Status = Literal["genuine", "resaved", "changed", "forged", "unsealed"]
 
 
@@ -401,6 +431,12 @@ def verify(
     image = payload.get("image")
     if payload.get("type") != KIND or not isinstance(image, dict):
         raise SealError("signed, but not the seal of a picture")
+    anchor, recorded = env.get("anchor"), hashlib.sha256(raw).hexdigest()
+    if wrapper.get("batch") is not None:
+        shared = _open_batch(wrapper, hashlib.sha256(raw).digest())
+        if shared is None:
+            return Verdict("forged")
+        anchor, recorded = shared
     fingerprint = hashlib.sha256(public).hexdigest()
     verdict = Verdict(
         "changed",
@@ -408,8 +444,8 @@ def verify(
         fingerprint,
         env["issuedAt"],
         payload,
-        env.get("anchor"),
-        hashlib.sha256(raw).hexdigest(),
+        anchor or None,
+        recorded,
     )
     if hashlib.sha256(bare).hexdigest() == image.get("sha256"):
         verdict.status = "genuine"
