@@ -118,7 +118,7 @@ kxco-blazon poster.scene.json poster.pdf --width 420mm --bleed 3mm
 
 A PDF keeps shapes, letters and QR codes as outlines, sharp at any size. Blazon warns where
 something stops at the edge instead of running into the bleed. Colours are RGB. A PDF can be
-sealed like any picture.
+sealed too, and only that exact file passes: any change, or saving it again, is noticed.
 
 ## Sealed pictures
 
@@ -139,7 +139,11 @@ GENUINE: exactly the file that was sealed
 
 - The seal travels inside a PNG and is also written to `poster.png.seal.json`. Keep that
   file: social media and most editors drop the seal inside. It can still prove a copy
-  whose pixels are unchanged, but not one that was compressed again.
+  that was saved again without loss, but not one that was compressed again.
+- A copy must also be plain. One with an animation, a colour profile or gamma, EXIF or XMP
+  data, or anything after the end of the picture is reported as changed, even if its pixels
+  match, because a viewer could show something else. If the picture you seal has any of
+  these, only that exact file passes.
 - Always name the signer you expect. Anyone can seal any picture with their own key.
 - `--record` also puts the seal's SHA-256 on Armature, KXCO's public ledger, which
   proves that the sealed picture existed by then. `verify --chain` looks it up, through KXCO's

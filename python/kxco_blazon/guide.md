@@ -234,6 +234,8 @@ user's own key.
   permanent and needs a licence, so do it only when the user asks for it.
 - The seal goes inside a PNG and into `x.png.seal.json`. Social media and most editors
   drop the one inside, so tell the user to keep that file with the original.
+- A copy saved again without loss still passes, but not with a colour profile, EXIF data or
+  an animation added: viewers could show it differently, so it is reported as changed.
 - The `seal` element is a visible mark: a QR code to a page where people can check the
   picture. `url` is the user's own https address containing `{id}`. It can only be drawn
   with `--seal`. Ask for the address; never invent one. Make the box about 2.3 times as

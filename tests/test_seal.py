@@ -80,10 +80,11 @@ def test_every_changed_byte_is_noticed() -> None:
 def test_added_bytes_are_noticed() -> None:
     data = picture()
     made = seal.seal(data, KEY)
-    extra = b"tEXtnote\0hi"
+    extra = b"tEXtComment\0hi"
     chunk = struct.pack(">I", len(extra) - 4) + extra + struct.pack(">I", zlib.crc32(extra))
-    for changed in (data + b"more", data[:33] + chunk + data[33:]):
-        assert seal.verify(seal.wrap(changed, made)).status == "resaved"
+    assert seal.verify(seal.wrap(data + b"more", made)).status == "changed"
+    noted = data[:33] + chunk + data[33:]
+    assert seal.verify(seal.wrap(noted, made)).status == "resaved"
     one = seal.wrap(data, made)
     body = seal.CHUNK + b"{}"
     second = struct.pack(">I", 2) + body + struct.pack(">I", zlib.crc32(body))
@@ -422,7 +423,7 @@ def test_command_line(
     assert "WRONG SIGNER" in shown_text and "GENUINE" not in shown_text
 
     # The seal file takes over when saving again has dropped the one inside.
-    AIImage.open(out).save(out, metadata={"note": "x"})
+    AIImage.open(out).save(out, metadata={"Comment": "x"})
     assert main(["verify", str(out), "--signer", str(key)]) == 0
     assert "saved again" in capsys.readouterr().out
     out.write_bytes(picture())
