@@ -136,6 +136,17 @@ def measure_text(
     tracking: float = 0.0,
 ) -> tuple[int, int]: ...
 def missing_characters(text: str, font: _Path | None = None) -> str: ...
+def text_outline(
+    text: str,
+    x: float,
+    y: float,
+    size: float,
+    font: _Path | None = None,
+    max_width: float | None = None,
+    line_height: float = 1.0,
+    tracking: float = 0.0,
+    align: str = "left",
+) -> str: ...
 
 def mldsa_keygen() -> tuple[bytes, bytes]: ...
 def mldsa_public_key(secret: bytes) -> bytes: ...

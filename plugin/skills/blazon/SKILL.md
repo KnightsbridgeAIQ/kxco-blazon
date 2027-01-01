@@ -199,6 +199,17 @@ the final ones. Have a speaker of the language check it before it is published.
 "versions": { "ar": { "mirror": true, "elements": { "headline": { "text": "..." } } } }
 ```
 
+## Print
+
+Write to a `.pdf` for print: `python -m kxco_blazon x.scene.json x.pdf --width 210mm`. Shapes
+and letters stay sharp at any size. Photographs should have at least 300 pixels for each
+inch they cover.
+
+If anything touches the edge and the sheet will be cut, add `--bleed 3mm` and carry those
+shapes and photographs past the edge, into negative coordinates and beyond `size`. Blazon
+says by how many pixels. Keep text well inside. Colours are RGB, which print shops convert.
+Blurred shapes are stored as pixels.
+
 ## Many pictures from a table
 
 `python -m kxco_blazon batch x.scene.json people.csv <new folder> --label name` draws one

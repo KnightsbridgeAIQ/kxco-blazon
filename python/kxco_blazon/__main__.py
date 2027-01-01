@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from . import __version__, batch, chain, seal, template
+from . import __version__, batch, chain, pdf, seal, template
 from .brand import Brand
 from .scene import render
 
@@ -82,11 +82,17 @@ def _write_sealed(path: Path, data: bytes, made: dict[str, Any]) -> None:
 def _draw(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="kxco-blazon",
-        description="Draw a JSON scene as a PNG, JPEG or WebP.",
+        description="Draw a JSON scene as a PNG, JPEG, WebP or PDF.",
         epilog="Other commands: new, batch, brand, keygen, seal, verify. Each has its own --help.",
     )
     parser.add_argument("scene", help='scene file, or "-" for standard input')
     parser.add_argument("output", help="picture to write")
+    parser.add_argument(
+        "--width", metavar="LENGTH", help="printed width of a PDF, such as 210mm or 8.5in"
+    )
+    parser.add_argument(
+        "--bleed", metavar="LENGTH", help="carry a PDF on past the edge, often 3mm, for trimming"
+    )
     _kit_options(parser)
     parser.add_argument(
         "--set",
@@ -119,6 +125,15 @@ def _draw(argv: Sequence[str]) -> int:
         raw, base = Path(args.scene).read_bytes(), Path(args.scene).parent
     output = Path(args.output)
     kind: Any = FORMATS.get(output.suffix.lower())
+    paper = None
+    if output.suffix.lower() == ".pdf":
+        kind = "pdf"
+        paper = pdf.Paper(
+            pdf.length(args.width) if args.width else None,
+            pdf.length(args.bleed) if args.bleed else 0,
+        )
+    elif args.width or args.bleed:
+        parser.error("--width and --bleed are for a .pdf")
     scene = json.loads(raw.decode("utf-8-sig"))
     if isinstance(scene, dict) and ("fields" in scene or values):
         scene = template.fill(scene, values)
@@ -133,7 +148,7 @@ def _draw(argv: Sequence[str]) -> int:
             raise ValueError(f"no version {args.only[:60]!r}; there are: main, {', '.join(versions)[2:]}")
         versions = {name: versions[name]}
     if key and kind is None:
-        raise seal.SealError(f"{output}: a sealed picture is a .png, .jpg or .webp file")
+        raise seal.SealError(f"{output}: a sealed picture is a .png, .jpg, .webp or .pdf file")
 
     white = (255, 255, 255) if kind == "jpeg" else None
     drawn = []
@@ -141,7 +156,13 @@ def _draw(argv: Sequence[str]) -> int:
         seal_id = seal.new_id() if key else None
         try:
             result = render(
-                version, base=base, allow=args.allow, flatten=white, seal_id=seal_id, brand=brand
+                version,
+                base=base,
+                allow=args.allow,
+                flatten=white,
+                seal_id=seal_id,
+                brand=brand,
+                paper=paper,
             )
         except ValueError as e:
             raise ValueError(f"version {name!r}: {e}" if name else str(e)) from None
@@ -150,8 +171,10 @@ def _draw(argv: Sequence[str]) -> int:
     for path, result, seal_id in drawn:
         image = result.image
         if key and seal_id:
-            data = image.to_bytes(kind)
+            data = result.pdf or image.to_bytes(kind)
             _write_sealed(path, data, _make_seal(data, key, args, seal_id))
+        elif result.pdf:
+            path.write_bytes(result.pdf)
         else:
             image.save(path)
         print(f"wrote {path} ({image.width}x{image.height})")
@@ -181,7 +204,7 @@ def _keygen(argv: Sequence[str]) -> int:
 
 def _seal(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="kxco-blazon seal", description="Seal a finished PNG, JPEG or WebP picture."
+        prog="kxco-blazon seal", description="Seal a finished PNG, JPEG, WebP or PDF."
     )
     parser.add_argument("picture")
     parser.add_argument("--key", required=True, metavar="FOLDER", help="folder holding the key")

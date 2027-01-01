@@ -225,6 +225,9 @@ _PNG_ORDER = re.compile(
 
 def _plain(data: bytes) -> bool:
     """Whether every program shows this file the way our decoder reads it."""
+    # PDF readers also open a file that has a PDF inside, such as in a note.
+    if b"%PDF-" in data:
+        return False
     try:
         check = {"png": _plain_png, "jpeg": _plain_jpeg, "webp": _plain_webp}.get(_format(data))
         return check is not None and check(data)
@@ -325,7 +328,9 @@ def _format(data: bytes) -> str:
         return "jpeg"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
-    raise SealError("not a PNG, JPEG or WebP picture")
+    if data.startswith(b"%PDF-"):
+        return "pdf"
+    raise SealError("not a PNG, JPEG, WebP or PDF file")
 
 
 def _pixels(data: bytes) -> tuple[int, int, str]:
@@ -402,7 +407,7 @@ def seal(
     seal_id: str | None = None,
     record: Record | None = None,
 ) -> dict[str, Any]:
-    """Seal a finished PNG, JPEG or WebP file, given as bytes.
+    """Seal a finished PNG, JPEG, WebP or PDF file, given as bytes.
 
     ``title`` is signed and public. ``record`` also puts the seal's hash on a
     public ledger, see :meth:`kxco_blazon.chain.Chain.record`. Store the result
@@ -412,16 +417,13 @@ def seal(
     data or anything else that can change how it is shown.
     """
     bare, _ = unwrap(data)
-    width, height, pixels = _pixels(bare)
-    image: dict[str, Any] = {
-        "format": _format(bare),
-        "sha256": hashlib.sha256(bare).hexdigest(),
-        "width": width,
-        "height": height,
-    }
-    if _plain(bare):
-        # Otherwise a copy without, say, the colour profile would pass for the original.
-        image["pixels"] = pixels
+    kind = _format(bare)
+    image: dict[str, Any] = {"format": kind, "sha256": hashlib.sha256(bare).hexdigest()}
+    if kind != "pdf":
+        image["width"], image["height"], pixels = _pixels(bare)
+        if _plain(bare):
+            # Otherwise a copy without, say, the colour profile would pass for the original.
+            image["pixels"] = pixels
     if title is not None and (len(title) > 200 or not title.isprintable()):
         raise SealError("'title' is one line of up to 200 characters")
     payload = {

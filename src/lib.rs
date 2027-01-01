@@ -576,6 +576,33 @@ fn measure_text(
     Ok(py.detach(|| text::measure(text, &style))?)
 }
 
+/// The letters `draw_text` would fill, as PDF path operators with y downwards.
+#[pyfunction]
+#[pyo3(signature = (text, x, y, size, font = None, max_width = None, line_height = 1.0, tracking = 0.0, align = "left"))]
+#[allow(clippy::too_many_arguments)]
+fn text_outline(
+    py: Python<'_>,
+    text: &str,
+    x: f32,
+    y: f32,
+    size: f32,
+    font: Option<PathBuf>,
+    max_width: Option<f32>,
+    line_height: f32,
+    tracking: f32,
+    align: &str,
+) -> PyResult<String> {
+    let style = Style {
+        size,
+        font: font.as_deref(),
+        max_width,
+        line_height,
+        tracking,
+        align: parse_align(align)?,
+    };
+    Ok(py.detach(|| text::outline(text, (x, y), &style))?)
+}
+
 /// Characters of `text` that `font` cannot draw, each once, in order.
 #[pyfunction]
 #[pyo3(signature = (text, font = None))]
@@ -637,6 +664,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(read_metadata, m)?)?;
     m.add_function(wrap_pyfunction!(plan_bucket, m)?)?;
     m.add_function(wrap_pyfunction!(measure_text, m)?)?;
+    m.add_function(wrap_pyfunction!(text_outline, m)?)?;
     m.add_function(wrap_pyfunction!(missing_characters, m)?)?;
     m.add_function(wrap_pyfunction!(mldsa_keygen, m)?)?;
     m.add_function(wrap_pyfunction!(mldsa_public_key, m)?)?;

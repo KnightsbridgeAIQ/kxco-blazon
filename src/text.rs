@@ -13,7 +13,7 @@ use std::time::SystemTime;
 
 use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, OutlineGlyphs, PathSink};
 use harfrust::{Buffer, Direction, Feature, Font, GlyphId, ShapeOptions, ShaperFont, Tag};
-use tiny_skia::{FillRule, Mask, PathBuilder, Transform};
+use tiny_skia::{FillRule, Mask, PathBuilder, PathSegment, Point, Transform};
 use unicode_bidi::{Level, ParagraphBidiInfo};
 use unicode_script::{Script, UnicodeScript};
 
@@ -563,6 +563,54 @@ pub fn draw(
         }
         stamp(dst, mask.data(), w as usize, h as usize, left, top, color);
         Ok(())
+    })
+}
+
+/// The letters [`draw`] would fill, as PDF path operators with y downwards.
+pub fn outline(text: &str, (x, y): (f32, f32), style: &Style) -> Result<String> {
+    check_style(style)?;
+    let font = load_font(style.font)?;
+    guard("text layout", || {
+        let setter = Setter::new(&font, style.size, style.tracking);
+        let mut paths: HashMap<GlyphId, Option<tiny_skia::Path>> = HashMap::new();
+        let mut out = String::new();
+        for g in lay_out(&font, &setter, text, style)?.glyphs {
+            let path = paths.entry(g.id).or_insert_with(|| setter.path(g.id));
+            let Some(path) = path else { continue };
+            let (dx, dy) = (x + g.x, y + g.y);
+            let mut put = |points: &[Point], op: &str| {
+                for p in points {
+                    out.push_str(&format!("{:.3} {:.3} ", p.x + dx, p.y + dy));
+                }
+                out.push_str(op);
+                out.push('\n');
+            };
+            let mut at = Point::zero();
+            for part in path.segments() {
+                match part {
+                    PathSegment::MoveTo(p) => put(&[p], "m"),
+                    PathSegment::LineTo(p) => put(&[p], "l"),
+                    PathSegment::QuadTo(c, p) => {
+                        // PDF only has cubic curves.
+                        let toward = |e: Point| {
+                            let part = |e: f32, c: f32| e + (c - e) * 2.0 / 3.0;
+                            Point::from_xy(part(e.x, c.x), part(e.y, c.y))
+                        };
+                        put(&[toward(at), toward(p), p], "c");
+                    }
+                    PathSegment::CubicTo(a, b, p) => put(&[a, b, p], "c"),
+                    PathSegment::Close => put(&[], "h"),
+                }
+                match part {
+                    PathSegment::MoveTo(p)
+                    | PathSegment::LineTo(p)
+                    | PathSegment::QuadTo(_, p)
+                    | PathSegment::CubicTo(_, _, p) => at = p,
+                    PathSegment::Close => {}
+                }
+            }
+        }
+        Ok(out)
     })
 }
 
