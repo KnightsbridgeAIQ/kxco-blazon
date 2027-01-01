@@ -175,8 +175,6 @@ GENUINE: exactly the file that was sealed
   proves that the sealed picture existed by then. `verify --chain` looks it up, through KXCO's
   server or your own (`--rpc`). Recording needs a registered key and a relay licence:
   [admin@kxco.ai](mailto:admin@kxco.ai). The picture itself never leaves your machine.
-  Recording on Armature has been tested against a local server only, not yet on the live
-  network.
 - A `seal` element draws a visible mark with a QR code to a page of yours. The mark can
   be copied onto another picture, so that page should show the original.
 - A seal does not prove who designed a picture or who owns it.
