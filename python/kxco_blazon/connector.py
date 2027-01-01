@@ -31,7 +31,7 @@ MAX_LINE = 8 << 20
 MAX_LISTED = 200
 #: Assistants see pictures no larger than about this anyway.
 PREVIEW = 1400
-KINDS = {"png": "png", "jpg": "jpeg", "webp": "webp", "pdf": "pdf"}
+KINDS = {"png": "png", "jpg": "jpeg", "webp": "webp", "pdf": "pdf", "gif": "gif"}
 RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)", re.I)
 
 INTRO = """\
@@ -259,11 +259,12 @@ class Connector:
                     seal_id=seal_id,
                     brand=self.brand,
                     paper=paper,
+                    animate=format == "gif",
                 )
             except SceneError as e:
                 raise ValueError(f"version {version!r}: {e}" if version else str(e)) from None
             kind: Any = KINDS[format]
-            data = done.pdf or done.image.to_bytes(kind)
+            data = done.pdf or done.gif or done.image.to_bytes(kind)
             path = paths[version]
             if self.key:
                 made = seal.seal(data, self.key, seal_id=seal_id)

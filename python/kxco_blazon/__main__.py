@@ -82,7 +82,7 @@ def _write_sealed(path: Path, data: bytes, made: dict[str, Any]) -> None:
 def _draw(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="kxco-blazon",
-        description="Draw a JSON scene as a PNG, JPEG, WebP or PDF.",
+        description="Draw a JSON scene as a PNG, JPEG, WebP, PDF or animated GIF.",
         epilog="Other commands: new, batch, brand, keygen, seal, verify, connect. Each has its own --help.",
     )
     parser.add_argument("scene", help='scene file, or "-" for standard input')
@@ -134,6 +134,8 @@ def _draw(argv: Sequence[str]) -> int:
         )
     elif args.width or args.bleed:
         parser.error("--width and --bleed are for a .pdf")
+    elif output.suffix.lower() == ".gif":
+        kind = "gif"
     scene = json.loads(raw.decode("utf-8-sig"))
     if isinstance(scene, dict) and ("fields" in scene or values):
         scene = template.fill(scene, values)
@@ -148,7 +150,7 @@ def _draw(argv: Sequence[str]) -> int:
             raise ValueError(f"no version {args.only[:60]!r}; there are: main, {', '.join(versions)[2:]}")
         versions = {name: versions[name]}
     if key and kind is None:
-        raise seal.SealError(f"{output}: a sealed picture is a .png, .jpg, .webp or .pdf file")
+        raise seal.SealError(f"{output}: a sealed picture is a .png, .jpg, .webp, .pdf or .gif file")
 
     white = (255, 255, 255) if kind == "jpeg" else None
     drawn = []
@@ -163,18 +165,19 @@ def _draw(argv: Sequence[str]) -> int:
                 seal_id=seal_id,
                 brand=brand,
                 paper=paper,
+                animate=kind == "gif",
             )
         except ValueError as e:
             raise ValueError(f"version {name!r}: {e}" if name else str(e)) from None
         path = output.with_name(f"{output.stem}-{name}{output.suffix}") if name else output
         drawn.append((path, result, seal_id))
     for path, result, seal_id in drawn:
-        image = result.image
+        image, whole = result.image, result.pdf or result.gif
         if key and seal_id:
-            data = result.pdf or image.to_bytes(kind)
+            data = whole or image.to_bytes(kind)
             _write_sealed(path, data, _make_seal(data, key, args, seal_id))
-        elif result.pdf:
-            path.write_bytes(result.pdf)
+        elif whole:
+            path.write_bytes(whole)
         else:
             image.save(path)
         print(f"wrote {path} ({image.width}x{image.height})")
@@ -204,7 +207,7 @@ def _keygen(argv: Sequence[str]) -> int:
 
 def _seal(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="kxco-blazon seal", description="Seal a finished PNG, JPEG, WebP or PDF."
+        prog="kxco-blazon seal", description="Seal a finished PNG, JPEG, WebP, PDF or GIF."
     )
     parser.add_argument("picture")
     parser.add_argument("--key", required=True, metavar="FOLDER", help="folder holding the key")
