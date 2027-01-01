@@ -12,6 +12,5 @@ involved. It does not make photographs or realistic scenes.
 /plugin install blazon --marketplace KnightsbridgeAIQ/kxco-blazon
 ```
 
-Needs Python 3.10 or later and, until the first release, [Rust](https://rustup.rs). Claude
-installs `kxco-blazon` from this repository on first use. The plugin contains one skill and no hooks,
+Needs Python 3.10 or later. Claude installs `kxco-blazon` from PyPI on first use. The plugin contains one skill and no hooks,
 servers or background processes.

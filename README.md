@@ -31,11 +31,8 @@ It does not make photographs, people or realistic scenes. Those need an image mo
 ### Any agent
 
 ```bash
-pip install git+https://github.com/KnightsbridgeAIQ/kxco-blazon
+pip install kxco-blazon
 ```
-
-Blazon is not on PyPI yet, so this builds it from source and needs
-[Rust](https://rustup.rs). Ready-made packages will follow with the first release.
 
 Then tell your agent, in the chat or in its instructions file (`AGENTS.md`,
 `GEMINI.md`, Cursor rules and so on):
