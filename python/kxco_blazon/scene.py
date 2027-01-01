@@ -868,8 +868,8 @@ def render(
     top = _Element(scene, "scene")
     if "fields" in scene:
         raise top.fail("this is a template; fill it in first (--set name=value)")
-    if "sizes" in scene:
-        raise top.fail("the scene has several sizes; pick one with template.sizes()")
+    if "versions" in scene:
+        raise top.fail("the scene has several versions; pick one with template.versions()")
     top.check_keys(("size", "background", "elements"), ())
     width, height = (round(v) for v in top.numbers("size", 2))
     if not (1 <= width <= MAX_SIDE and 1 <= height <= MAX_SIDE):

@@ -15,7 +15,7 @@
   can be signed (`brand --sign`, `--brand-signer`).
 - Templates with `{{fields}}`, filled in with `--set`. `new` lists and copies the five
   that are included.
-- `sizes`: one scene that comes in several sizes, each with its own layout.
+- `versions`: one scene in several sizes, each with its own layout. `--only` draws one.
 - `batch` draws a picture for each row of a CSV file, seals each, writes a page for checking
   it (`--pages`), and puts one record on Armature for all of them (`--record`).
 

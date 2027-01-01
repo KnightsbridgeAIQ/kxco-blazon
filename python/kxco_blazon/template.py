@@ -14,10 +14,10 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-__all__ = ["TemplateError", "fields", "fill", "included", "load", "sizes"]
+__all__ = ["TemplateError", "fields", "fill", "included", "load", "versions"]
 
 BLANK = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
-MAX_SIZES = 20
+MAX_VERSIONS = 20
 FOLDER = Path(__file__).parent / "templates"
 
 
@@ -92,34 +92,34 @@ def fill(scene: Mapping[str, Any], values: Mapping[str, str]) -> dict[str, Any]:
     return {k: put(v) for k, v in scene.items() if k != "fields"}
 
 
-def sizes(scene: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Every version of a scene that comes in several sizes, by name.
+def versions(scene: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every version of a scene that comes in several, by name.
 
-    The scene itself has the name ``""``. Each entry under ``sizes`` gives its own
-    ``size`` and says what differs, by the ``id`` of the element::
+    The scene itself has the name ``""``. Each entry under ``versions`` says what
+    differs: the ``size``, the ``background``, and elements by their ``id``::
 
-        "sizes": {"story": {"size": [1080, 1920], "elements": {
+        "versions": {"story": {"size": [1080, 1920], "elements": {
             "headline": {"box": [90, 400, 900, 500]}, "badge": null}}}
 
     ``null`` leaves the element out.
     """
-    main = {k: v for k, v in scene.items() if k != "sizes"}
+    main = {k: v for k, v in scene.items() if k != "versions"}
     out = {"": main}
-    spec = scene.get("sizes", {})
+    spec = scene.get("versions", {})
     elements = scene.get("elements")
     if not isinstance(spec, Mapping) or not isinstance(elements, list):
-        raise TemplateError("'sizes' must be an object and 'elements' a list")
+        raise TemplateError("'versions' must be an object and 'elements' a list")
     names = [e.get("id") for e in elements if isinstance(e, Mapping) and "id" in e]
     if not all(isinstance(n, str) for n in names) or len(set(names)) != len(names):
         raise TemplateError("each 'id' must be text and used once")
-    if len(spec) > MAX_SIZES:
-        raise TemplateError(f"at most {MAX_SIZES} sizes, got {len(spec)}")
+    if len(spec) > MAX_VERSIONS:
+        raise TemplateError(f"at most {MAX_VERSIONS} versions, got {len(spec)}")
     for name, version in spec.items():
-        where = f"size {str(name)[:40]!r}"
+        where = f"version {str(name)[:40]!r}"
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", str(name)):
             raise TemplateError(f"{where}: use a-z, 0-9 and - for the name")
-        if not isinstance(version, Mapping) or "size" not in version:
-            raise TemplateError(f"{where}: needs a 'size'")
+        if not isinstance(version, Mapping) or not version:
+            raise TemplateError(f"{where}: must be an object saying what differs")
         changes = version.get("elements", {})
         if not version.keys() <= {"size", "background", "elements"} or not isinstance(changes, Mapping):
             raise TemplateError(f"{where}: takes 'size', 'background' and 'elements' (an object)")
@@ -133,6 +133,6 @@ def sizes(scene: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
             change = changes.get(element.get("id"), {}) if isinstance(element, Mapping) else {}
             if change is not None:
                 kept.append({**element, **change} if change else element)
-        ground = {"background": version["background"]} if "background" in version else {}
-        out[str(name)] = {**main, "size": version["size"], **ground, "elements": kept}
+        changed = {k: version[k] for k in ("size", "background") if k in version}
+        out[str(name)] = {**main, **changed, "elements": kept}
     return out

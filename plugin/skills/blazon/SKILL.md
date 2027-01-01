@@ -157,18 +157,18 @@ it under a top-level `"fields": { "name": "what goes there" }`. A field with
 
 ## Several sizes from one design
 
-Give the elements an `"id"` and list the other sizes under `"sizes"`, each with its `size`
-and what differs by id. `null` leaves an element out. One command then writes `x.png`,
+Give the elements an `"id"` and list the other versions under `"versions"`, each with its
+`size` and what differs by id. `null` leaves an element out. One command then writes `x.png`,
 `x-square.png` and `x-story.png`. The `announcement` template shows how.
 
 ```json
-"sizes": {
+"versions": {
   "story": { "size": [1080, 1920], "elements": { "headline": { "box": [90, 400, 900, 500] }, "map": null } }
 }
 ```
 
 Lay each size out for its own shape rather than squeezing the first one in, and look at
-every picture. `--size story` draws just that one.
+every picture. `--only story` draws just that one.
 
 ## Many pictures from a table
 

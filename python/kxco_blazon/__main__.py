@@ -100,7 +100,7 @@ def _draw(argv: Sequence[str]) -> int:
     parser.add_argument("--guide", action=_Guide, nargs=0, help="print the guide for AI agents")
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument(
-        "--size", metavar="NAME", help='draw only this one of the scene\'s sizes ("main" for its own)'
+        "--only", metavar="NAME", help='draw only this one of the scene\'s versions ("main" for its own)'
     )
     args = parser.parse_args(argv)
     if not args.seal and (args.record or args.title):
@@ -123,14 +123,14 @@ def _draw(argv: Sequence[str]) -> int:
     if isinstance(scene, dict) and ("fields" in scene or values):
         scene = template.fill(scene, values)
     key = seal.Key.load(args.seal) if args.seal else None
-    if isinstance(scene, dict) and "sizes" in scene:
-        versions = template.sizes(scene)
+    if isinstance(scene, dict) and "versions" in scene:
+        versions = template.versions(scene)
     else:
         versions = {"": scene}
-    if args.size:
-        name = "" if args.size == "main" else args.size
+    if args.only:
+        name = "" if args.only == "main" else args.only
         if name not in versions:
-            raise ValueError(f"no size {args.size[:60]!r}; there are: main, {', '.join(versions)[2:]}")
+            raise ValueError(f"no version {args.only[:60]!r}; there are: main, {', '.join(versions)[2:]}")
         versions = {name: versions[name]}
     if key and kind is None:
         raise seal.SealError(f"{output}: a sealed picture is a .png, .jpg or .webp file")
@@ -144,7 +144,7 @@ def _draw(argv: Sequence[str]) -> int:
                 version, base=base, allow=args.allow, flatten=white, seal_id=seal_id, brand=brand
             )
         except ValueError as e:
-            raise ValueError(f"size {name!r}: {e}" if name else str(e)) from None
+            raise ValueError(f"version {name!r}: {e}" if name else str(e)) from None
         path = output.with_name(f"{output.stem}-{name}{output.suffix}") if name else output
         drawn.append((path, result, seal_id))
     for path, result, seal_id in drawn:

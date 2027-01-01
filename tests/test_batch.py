@@ -180,7 +180,7 @@ def test_command(
         main([*args, "--record"])
 
 
-# Several sizes
+# Several versions
 
 SIZED: dict[str, Any] = {
     "size": [200, 100],
@@ -189,21 +189,21 @@ SIZED: dict[str, Any] = {
         {"id": "a", "type": "rect", "box": [0, 0, 50, 50], "color": "#FF0000"},
         {"id": "b", "type": "rect", "box": [100, 0, 50, 50], "color": "#00FF00"},
     ],
-    "sizes": {
+    "versions": {
         "tall": {"size": [100, 200], "elements": {"a": {"box": [0, 150, 50, 50]}, "b": None}},
         "wide": {"size": [400, 100], "background": "#0000FF"},
     },
 }
 
 
-def test_sizes(tmp_path: Path) -> None:
-    versions = template.sizes(SIZED)
+def test_versions(tmp_path: Path) -> None:
+    versions = template.versions(SIZED)
     assert list(versions) == ["", "tall", "wide"]
     tall = render(versions["tall"]).image
     assert tall.size == (100, 200) and tuple(tall.to_numpy()[160, 10]) == (255, 0, 0)
     assert not (tall.to_numpy()[..., 1] > 0).any()
     assert tuple(render(versions["wide"]).image.to_numpy()[90, 390]) == (0, 0, 255)
-    with pytest.raises(SceneError, match="several sizes"):
+    with pytest.raises(SceneError, match="several versions"):
         render(SIZED)
 
     spec, out = tmp_path / "s.json", tmp_path / "x.png"
@@ -211,13 +211,13 @@ def test_sizes(tmp_path: Path) -> None:
     assert main([str(spec), str(out)]) == 0
     assert {p.name for p in tmp_path.glob("*.png")} == {"x.png", "x-tall.png", "x-wide.png"}
     assert AIImage.open(tmp_path / "x-tall.png").size == (100, 200)
-    assert main([str(spec), str(tmp_path / "y.png"), "--size", "tall"]) == 0
+    assert main([str(spec), str(tmp_path / "y.png"), "--only", "tall"]) == 0
     assert {p.name for p in tmp_path.glob("y*")} == {"y-tall.png"}
-    assert main([str(spec), str(out), "--size", "huge"]) == 1
+    assert main([str(spec), str(out), "--only", "huge"]) == 1
 
 
 @pytest.mark.parametrize(
-    "sizes",
+    "bad",
     [
         [],
         {"Bad Name": {"size": [1, 1]}},
@@ -230,6 +230,6 @@ def test_sizes(tmp_path: Path) -> None:
         {f"n{i}": {"size": [1, 1]} for i in range(21)},
     ],
 )
-def test_bad_sizes(sizes: Any) -> None:
+def test_bad_versions(bad: Any) -> None:
     with pytest.raises(template.TemplateError):
-        template.sizes({**SIZED, "sizes": sizes})
+        template.versions({**SIZED, "versions": bad})

@@ -167,7 +167,7 @@ def test_included_templates_draw_cleanly(tmp_path: Path, name: str) -> None:
     scene = template.load(name)
     filled = template.fill(scene, {k: LONG[k] for k in template.fields(scene)})
     kit = Brand.load(write(tmp_path / "kit"))
-    for size, version in template.sizes(filled).items():
+    for size, version in template.versions(filled).items():
         for brand in (None, kit):
             out = render(version, base=tmp_path, brand=brand, seal_id="0123456789abcdef")
             assert out.warnings == [], size

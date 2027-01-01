@@ -15,7 +15,7 @@
     { "id": "detail", "type": "text", "text": "{{detail}}", "box": [90, 418, 1030, 90], "size": 34, "font": "$body", "color": "$ink" },
     { "id": "footer", "type": "text", "text": "{{footer}}", "box": [90, 536, 1030, 40], "size": 28, "font": "$body", "color": "$muted" }
   ],
-  "sizes": {
+  "versions": {
     "square": {
       "size": [1080, 1080],
       "elements": {
