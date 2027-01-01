@@ -23,7 +23,9 @@ png = "0.18"
 fast_image_resize = "6.2"
 rayon = "1.12"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
-fontdue = "0.9.5"
+harfrust = "0.16"
+unicode-bidi = "0.3.18"
+unicode-script = "0.5"
 
 # Unwinding has to stay on: decode and font parsing are guarded by catch_unwind.
 [profile.release]

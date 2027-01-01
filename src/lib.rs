@@ -6,6 +6,7 @@ mod draw;
 mod error;
 mod meta;
 mod ops;
+mod text;
 
 use std::borrow::Cow;
 use std::fs::File;
@@ -24,10 +25,10 @@ use pyo3::types::{PyBytes, PyDict};
 
 use batch::Target;
 use codec::Format;
-use draw::Style;
 use error::{Error, Result};
 use meta::Metadata;
 use ops::{Fit, Normalize, Pixels};
+use text::Style;
 
 #[derive(FromPyObject)]
 enum Color {
@@ -109,8 +110,8 @@ fn to_dict<'py>(py: Python<'py>, meta: &Metadata) -> PyResult<Bound<'py, PyDict>
     Ok(d)
 }
 
-fn from_bytes_impl(bytes: &[u8], auto_orient: bool) -> Result<AIImage> {
-    let px = codec::decode(bytes, auto_orient, false)?;
+fn from_bytes_impl(bytes: &[u8], auto_orient: bool, max_pixels: Option<u64>) -> Result<AIImage> {
+    let px = codec::decode(bytes, auto_orient, false, max_pixels)?;
     // A damaged text chunk is no reason to refuse the picture itself.
     let meta = meta::read_text(Cursor::new(bytes)).unwrap_or_default();
     Ok(AIImage {
@@ -201,20 +202,30 @@ impl AIImage {
     }
 
     #[staticmethod]
-    #[pyo3(signature = (path, auto_orient = true))]
-    fn open(py: Python<'_>, path: PathBuf, auto_orient: bool) -> PyResult<Self> {
+    #[pyo3(signature = (path, auto_orient = true, max_pixels = None))]
+    fn open(
+        py: Python<'_>,
+        path: PathBuf,
+        auto_orient: bool,
+        max_pixels: Option<u64>,
+    ) -> PyResult<Self> {
         Ok(py.detach(|| {
             std::fs::read(&path)
                 .map_err(Error::from)
-                .and_then(|b| from_bytes_impl(&b, auto_orient))
+                .and_then(|b| from_bytes_impl(&b, auto_orient, max_pixels))
                 .map_err(|e| e.at(&path))
         })?)
     }
 
     #[staticmethod]
-    #[pyo3(signature = (data, auto_orient = true))]
-    fn from_bytes(py: Python<'_>, data: PyBackedBytes, auto_orient: bool) -> PyResult<Self> {
-        Ok(py.detach(|| from_bytes_impl(&data, auto_orient))?)
+    #[pyo3(signature = (data, auto_orient = true, max_pixels = None))]
+    fn from_bytes(
+        py: Python<'_>,
+        data: PyBackedBytes,
+        auto_orient: bool,
+        max_pixels: Option<u64>,
+    ) -> PyResult<Self> {
+        Ok(py.detach(|| from_bytes_impl(&data, auto_orient, max_pixels))?)
     }
 
     #[staticmethod]
@@ -396,18 +407,17 @@ impl AIImage {
     fn draw_rounded_rect(
         &self,
         py: Python<'_>,
-        x: i32,
-        y: i32,
-        width: u32,
-        height: u32,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
         radius: f32,
         color: Color,
     ) -> PyResult<Self> {
         let color = color.rgba();
         let px = py.detach(|| -> Result<Pixels> {
             let mut out = Pixels::clone(&self.px);
-            let at = (x.into(), y.into());
-            draw::rounded_rect(&mut out, at, (width, height), radius, color)?;
+            draw::rounded_rect(&mut out, (x, y), (width, height), radius, color)?;
             Ok(out)
         })?;
         Ok(self.derive(px))
@@ -441,7 +451,7 @@ impl AIImage {
         let px = py.detach(|| -> Result<Pixels> {
             let mut out = Pixels::clone(&self.px);
             let at = (x.into(), y.into());
-            draw::text(&mut out, text, at, &style, color)?;
+            text::draw(&mut out, text, at, &style, color)?;
             Ok(out)
         })?;
         Ok(self.derive(px))
@@ -562,7 +572,14 @@ fn measure_text(
         tracking,
         align: 0.0,
     };
-    Ok(py.detach(|| draw::measure(text, &style))?)
+    Ok(py.detach(|| text::measure(text, &style))?)
+}
+
+/// Characters of `text` that `font` cannot draw, each once, in order.
+#[pyfunction]
+#[pyo3(signature = (text, font = None))]
+fn missing_characters(py: Python<'_>, text: &str, font: Option<PathBuf>) -> PyResult<String> {
+    Ok(py.detach(|| text::missing(text, font.as_deref()))?)
 }
 
 #[pymodule]
@@ -575,5 +592,6 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(read_metadata, m)?)?;
     m.add_function(wrap_pyfunction!(plan_bucket, m)?)?;
     m.add_function(wrap_pyfunction!(measure_text, m)?)?;
+    m.add_function(wrap_pyfunction!(missing_characters, m)?)?;
     Ok(())
 }

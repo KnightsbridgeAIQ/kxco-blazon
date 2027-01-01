@@ -27,6 +27,7 @@ __all__ = [
     "batch_to_nchw",
     "batch_to_numpy",
     "measure_text",
+    "missing_characters",
     "open",
     "plan_bucket",
     "read_metadata",
@@ -145,14 +146,26 @@ class AIImage:
         return cls(_core.AIImage.gradient(width, height, start, end, angle))
 
     @classmethod
-    def open(cls, path: StrPath, *, auto_orient: bool = True) -> AIImage:
-        """Read a PNG, JPEG or WebP file. EXIF rotation is applied by default."""
-        return cls(_core.AIImage.open(path, auto_orient))
+    def open(
+        cls, path: StrPath, *, auto_orient: bool = True, max_pixels: int | None = None
+    ) -> AIImage:
+        """Read a PNG, JPEG or WebP file. EXIF rotation is applied by default.
+
+        A small file can hold a huge picture. For files you do not trust, set
+        ``max_pixels``, which also limits the decoded size to 4 bytes a pixel.
+        """
+        return cls(_core.AIImage.open(path, auto_orient, max_pixels))
 
     @classmethod
-    def from_bytes(cls, data: bytes | bytearray, *, auto_orient: bool = True) -> AIImage:
-        """Decode an in-memory PNG, JPEG or WebP file."""
-        return cls(_core.AIImage.from_bytes(data, auto_orient))
+    def from_bytes(
+        cls,
+        data: bytes | bytearray,
+        *,
+        auto_orient: bool = True,
+        max_pixels: int | None = None,
+    ) -> AIImage:
+        """Decode an in-memory PNG, JPEG or WebP file. See :meth:`open`."""
+        return cls(_core.AIImage.from_bytes(data, auto_orient, max_pixels))
 
     @classmethod
     def from_numpy(cls, arr: NDArray[np.uint8]) -> AIImage:
@@ -192,7 +205,7 @@ class AIImage:
         """Convert a Pillow image. Text entries in ``image.info`` become metadata."""
         alpha = image.mode in ("RGBA", "LA", "PA", "La", "RGBa") or "transparency" in image.info
         arr = np.asarray(image.convert("RGBA" if alpha else "RGB"))
-        info = {k: str(v) for k, v in image.info.items() if isinstance(v, str)}
+        info = {k: str(v) for k, v in image.info.items() if isinstance(k, str) and isinstance(v, str)}
         return cls.from_numpy(arr).with_metadata(info)
 
     @property
@@ -337,10 +350,10 @@ class AIImage:
 
     def draw_rounded_rect(
         self,
-        x: int,
-        y: int,
-        width: int,
-        height: int,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
         radius: float = 0.0,
         color: Color = (0, 0, 0),
     ) -> AIImage:
@@ -368,6 +381,10 @@ class AIImage:
         ``line_height`` scales the spacing between lines and ``tracking`` adds
         pixels between letters. ``align`` works within ``max_width``, or within
         the longest line if there is none.
+
+        Letters are kerned and joined as the font asks, and right-to-left scripts
+        run right to left. A character the font lacks is drawn as an empty box;
+        :func:`missing_characters` finds those.
         """
         return AIImage(
             self._core.draw_text(
@@ -394,9 +411,11 @@ def _restore(arr: NDArray[np.uint8], metadata: dict[str, str]) -> AIImage:
     return AIImage.from_numpy(arr).with_metadata(metadata)
 
 
-def open(path: StrPath, *, auto_orient: bool = True) -> AIImage:
+def open(
+    path: StrPath, *, auto_orient: bool = True, max_pixels: int | None = None
+) -> AIImage:
     """Shorthand for :meth:`AIImage.open`."""
-    return AIImage.open(path, auto_orient=auto_orient)
+    return AIImage.open(path, auto_orient=auto_orient, max_pixels=max_pixels)
 
 
 def read_metadata(path: StrPath) -> dict[str, str]:
@@ -421,6 +440,11 @@ def measure_text(
 ) -> tuple[int, int]:
     """``(width, height)`` that :meth:`AIImage.draw_text` needs for ``text``."""
     return _core.measure_text(text, size, font, max_width, line_height, tracking)
+
+
+def missing_characters(text: str, *, font: StrPath = "sans") -> str:
+    """The characters of ``text`` that ``font`` cannot draw, each listed once."""
+    return _core.missing_characters(text, font)
 
 
 def batch_resize(

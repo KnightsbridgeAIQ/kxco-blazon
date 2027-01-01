@@ -1,0 +1,620 @@
+//! Fonts, text shaping and line layout.
+//!
+//! HarfRust picks and places the glyphs, which gives kerning, ligatures and
+//! joined Arabic letters. Lines mixing directions are ordered by the Unicode
+//! bidirectional algorithm.
+
+use std::collections::{HashMap, VecDeque};
+use std::io::Read;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::SystemTime;
+
+use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, OutlineGlyphs, PathSink};
+use harfrust::{Buffer, Direction, Feature, Font, GlyphId, ShapeOptions, ShaperFont, Tag};
+use tiny_skia::{FillRule, Mask, PathBuilder, Transform};
+use unicode_bidi::{Level, ParagraphBidiInfo};
+use unicode_script::{Script, UnicodeScript};
+
+use crate::draw::{stamp, visible};
+use crate::error::{guard, Error, Result};
+use crate::ops::Pixels;
+
+const MAX_FONT_SIZE: f32 = 2048.0;
+const MAX_FONT_BYTES: u64 = 128 << 20;
+const MAX_CACHED_FONTS: usize = 32;
+/// Glyph coordinates past this are a broken font, not a design.
+const MAX_REACH: f32 = 1e6;
+
+const BUILTIN_FONTS: [(&str, &[u8]); 3] = [
+    ("sans", include_bytes!("../assets/DejaVuSans.ttf")),
+    ("bold", include_bytes!("../assets/DejaVuSans-Bold.ttf")),
+    ("mono", include_bytes!("../assets/DejaVuSansMono.ttf")),
+];
+
+#[derive(PartialEq)]
+struct FontKey(PathBuf, u64, Option<SystemTime>);
+
+fn parse_font(data: impl Into<harfrust::font::Source>) -> Result<Font> {
+    guard("font parsing", || {
+        let font = Font::new(data, 0).ok_or_else(|| Error::invalid("not a usable font file"))?;
+        if font.num_glyphs() == 0 {
+            return Err(Error::invalid("the font has no glyphs"));
+        }
+        Ok(font)
+    })
+}
+
+fn read_font(path: &Path) -> Result<Vec<u8>> {
+    let too_big = || Error::invalid(format!("font is larger than {} MiB", MAX_FONT_BYTES >> 20));
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(MAX_FONT_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_FONT_BYTES {
+        return Err(too_big());
+    }
+    Ok(bytes)
+}
+
+/// Load a font, keeping the most recently used ones in memory.
+fn load_font(path: Option<&Path>) -> Result<Font> {
+    static BUILTIN: [OnceLock<Font>; 3] = [const { OnceLock::new() }; 3];
+    static CUSTOM: Mutex<VecDeque<(FontKey, Font)>> = Mutex::new(VecDeque::new());
+
+    let path = path.unwrap_or(Path::new("sans"));
+    for ((name, bytes), slot) in BUILTIN_FONTS.iter().zip(&BUILTIN) {
+        if path == Path::new(name) {
+            if let Some(font) = slot.get() {
+                return Ok(font.clone());
+            }
+            let font = parse_font(*bytes)?;
+            return Ok(slot.get_or_init(|| font).clone());
+        }
+    }
+
+    let stat = std::fs::metadata(path).map_err(|e| Error::from(e).at(path))?;
+    if !stat.is_file() {
+        return Err(Error::invalid("not a font file").at(path));
+    }
+    let key = FontKey(path.to_path_buf(), stat.len(), stat.modified().ok());
+    {
+        let mut cache = CUSTOM.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
+            if let Some(hit) = cache.remove(i) {
+                let font = hit.1.clone();
+                cache.push_back(hit);
+                return Ok(font);
+            }
+        }
+    }
+    let font = read_font(path)
+        .and_then(parse_font)
+        .map_err(|e| e.at(path))?;
+    let mut cache = CUSTOM.lock().unwrap_or_else(PoisonError::into_inner);
+    cache.push_back((key, font.clone()));
+    let held = |c: &VecDeque<(FontKey, Font)>| c.iter().map(|(k, _)| k.1).sum::<u64>();
+    while cache.len() > 1 && (cache.len() > MAX_CACHED_FONTS || held(&cache) > MAX_FONT_BYTES) {
+        cache.pop_front();
+    }
+    Ok(font)
+}
+
+/// How a block of text is set.
+pub struct Style<'a> {
+    pub size: f32,
+    pub font: Option<&'a Path>,
+    pub max_width: Option<f32>,
+    pub line_height: f32,
+    /// Extra space between letters, in pixels.
+    pub tracking: f32,
+    /// 0 for left, 0.5 for centre, 1 for right.
+    pub align: f32,
+}
+
+/// One paragraph, cut into stretches that share a script and a direction.
+struct Paragraph<'t> {
+    text: &'t str,
+    bidi: ParagraphBidiInfo<'t>,
+    scripts: Vec<(Range<usize>, Script)>,
+}
+
+struct Piece {
+    range: Range<usize>,
+    script: Script,
+    rtl: bool,
+}
+
+struct ShapedGlyph {
+    id: GlyphId,
+    /// Byte offset in the paragraph of the character it came from.
+    cluster: usize,
+    advance: f32,
+    /// The part of `advance` that is tracking.
+    gap: f32,
+    dx: f32,
+    dy: f32,
+}
+
+fn clean(source: &str) -> String {
+    source
+        .chars()
+        .map(|c| match c {
+            '\t' | '\u{2028}' | '\u{2029}' => ' ',
+            c => c,
+        })
+        .filter(|c| !c.is_control())
+        .collect()
+}
+
+impl<'t> Paragraph<'t> {
+    fn new(text: &'t str) -> Self {
+        // Punctuation, digits and spaces go along with the letters around them.
+        let mut scripts: Vec<(Range<usize>, Script)> = Vec::new();
+        for (at, c) in text.char_indices() {
+            let end = at + c.len_utf8();
+            let script = match c.script() {
+                Script::Inherited => Script::Common,
+                s => s,
+            };
+            match scripts.last_mut() {
+                Some((range, last)) if script == Script::Common || *last == script => {
+                    range.end = end;
+                }
+                Some((range, last)) if *last == Script::Common => {
+                    range.end = end;
+                    *last = script;
+                }
+                _ => scripts.push((at..end, script)),
+            }
+        }
+
+        Self {
+            text,
+            bidi: ParagraphBidiInfo::new(text, None),
+            scripts,
+        }
+    }
+
+    fn pieces(&self, line: Range<usize>, visual: bool) -> Vec<Piece> {
+        let mut out = Vec::new();
+        let runs = if line.is_empty() {
+            Vec::new()
+        } else if !self.bidi.has_rtl() {
+            vec![line]
+        } else if visual {
+            self.bidi.visual_runs(line).1
+        } else {
+            level_runs(&self.bidi.levels, line)
+        };
+        for run in runs {
+            let rtl = self.bidi.levels.get(run.start).is_some_and(Level::is_rtl);
+            let first = out.len();
+            let from = self.scripts.partition_point(|(r, _)| r.end <= run.start);
+            for (range, script) in &self.scripts[from..] {
+                if range.start >= run.end {
+                    break;
+                }
+                out.push(Piece {
+                    range: range.start.max(run.start)..range.end.min(run.end),
+                    script: *script,
+                    rtl,
+                });
+            }
+            if visual && rtl {
+                out[first..].reverse();
+            }
+        }
+        out
+    }
+}
+
+/// Stretches of equal direction, in reading order.
+fn level_runs(levels: &[Level], line: Range<usize>) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::new();
+    for at in line {
+        match out.last_mut() {
+            Some(r) if levels.get(r.start) == levels.get(at) => r.end = at + 1,
+            _ => out.push(at..at + 1),
+        }
+    }
+    out
+}
+
+/// Scripts whose letters join, so they cannot be spaced apart.
+fn is_cursive(script: Script) -> bool {
+    matches!(
+        script,
+        Script::Arabic
+            | Script::Syriac
+            | Script::Nko
+            | Script::Mongolian
+            | Script::Mandaic
+            | Script::Phags_Pa
+            | Script::Adlam
+            | Script::Hanifi_Rohingya
+    )
+}
+
+/// Characters that are not supposed to leave a mark.
+fn is_blank(c: char) -> bool {
+    c.is_whitespace()
+        || c.is_control()
+        || matches!(c,
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+            | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}' | '\u{ffa0}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// A font at one size, ready to measure and place text.
+struct Setter<'a> {
+    font: ShaperFont<'a, 'static>,
+    outlines: OutlineGlyphs<'a>,
+    scale: f32,
+    tracking: f32,
+}
+
+impl<'a> Setter<'a> {
+    fn new(font: &'a Font, size: f32, tracking: f32) -> Self {
+        Self {
+            font: ShaperFont::new(font),
+            outlines: font.outline_glyphs(),
+            scale: size / f32::from(font.units_per_em().max(1)),
+            tracking,
+        }
+    }
+
+    /// Glyphs of a stretch of text, left to right.
+    fn shape(&self, p: &Paragraph, piece: &Piece) -> Result<Vec<ShapedGlyph>> {
+        let mut buffer = Buffer::new();
+        buffer.set_pre_context(&p.text[..piece.range.start]);
+        buffer.push_str(&p.text[piece.range.clone()]);
+        buffer.set_post_context(&p.text[piece.range.end..]);
+        buffer.set_direction(if piece.rtl {
+            Direction::RightToLeft
+        } else {
+            Direction::LeftToRight
+        });
+        buffer.set_script(piece.script.short_name().parse().ok());
+        // Letters that are being spaced apart should not be fused together.
+        let apart = [
+            Feature::new(Tag::new(b"liga"), 0, ..),
+            Feature::new(Tag::new(b"clig"), 0, ..),
+        ];
+        let features: &[Feature] = if self.tracking == 0.0 { &[] } else { &apart };
+        harfrust::shape(
+            &self.font,
+            &mut buffer,
+            ShapeOptions::new().features(features),
+        )
+        .map_err(|e| Error::invalid(format!("cannot lay out text with this font: {e}")))?;
+
+        let spacing = if is_cursive(piece.script) {
+            0.0
+        } else {
+            self.tracking
+        };
+        let (infos, places) = (buffer.glyph_infos(), buffer.glyph_positions());
+        let mut out = Vec::with_capacity(infos.len());
+        for (i, (info, at)) in infos.iter().zip(places).enumerate() {
+            let last = infos.get(i + 1).is_none_or(|n| n.cluster != info.cluster);
+            let gap = if last { spacing } else { 0.0 };
+            out.push(ShapedGlyph {
+                id: GlyphId::new(info.glyph_id),
+                cluster: piece.range.start + info.cluster as usize,
+                advance: at.x_advance as f32 * self.scale + gap,
+                gap,
+                dx: at.x_offset as f32 * self.scale,
+                dy: at.y_offset as f32 * self.scale,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Space a stretch takes up, with tracking after every letter.
+    fn run_width(&self, p: &Paragraph, range: Range<usize>) -> Result<f32> {
+        let mut width = 0.0;
+        for piece in p.pieces(range, false) {
+            width += self
+                .shape(p, &piece)?
+                .iter()
+                .map(|g| g.advance)
+                .sum::<f32>();
+        }
+        Ok(width)
+    }
+
+    /// Break at spaces only, so names like "ML-DSA" stay whole. A single word
+    /// wider than the limit is split wherever it has to be.
+    fn wrap(&self, p: &Paragraph, limit: f32) -> Result<Vec<Range<usize>>> {
+        let limit = limit + self.tracking + 0.01;
+        let mut lines = Vec::new();
+        let (mut start, mut used, mut at) = (0, 0.0, 0);
+        for word in p.text.split_inclusive(' ') {
+            let (begin, end) = (at, at + word.len());
+            at = end;
+            let letters = begin + word.trim_end().len();
+            let width = self.run_width(p, begin..letters)?;
+            if begin > start && used + width > limit {
+                lines.push(start..begin);
+                (start, used) = (begin, 0.0);
+            }
+            if used + width > limit {
+                let mut steps = Vec::new();
+                for piece in p.pieces(begin..letters, false) {
+                    for g in self.shape(p, &piece)? {
+                        steps.push((g.cluster, g.advance));
+                    }
+                }
+                steps.sort_by_key(|s| s.0);
+                let mut i = 0;
+                while let Some(&(cluster, _)) = steps.get(i) {
+                    let n = steps[i..].iter().take_while(|s| s.0 == cluster).count();
+                    let step: f32 = steps[i..i + n].iter().map(|s| s.1).sum();
+                    if cluster > start && used + step > limit {
+                        lines.push(start..cluster);
+                        (start, used) = (cluster, 0.0);
+                    }
+                    used += step;
+                    i += n;
+                }
+            } else {
+                used += width;
+            }
+            if letters < end {
+                used += self.run_width(p, letters..end)?;
+            }
+        }
+        lines.push(start..p.text.len());
+        Ok(lines)
+    }
+
+    /// Right edge of a glyph's ink, measured from its origin.
+    fn ink_right(&self, id: GlyphId) -> f32 {
+        self.font
+            .glyph_metrics()
+            .extents(id)
+            .map_or(0.0, |e| (e.x_bearing + e.width) * self.scale)
+    }
+
+    fn path(&self, id: GlyphId) -> Option<tiny_skia::Path> {
+        let mut sink = Sink {
+            path: PathBuilder::new(),
+            scale: self.scale,
+        };
+        self.outlines
+            .get(id)?
+            .draw(&DrawOptions::new(), DrawMemory::Scratch, &mut sink)
+            .ok()?;
+        let path = sink.path.finish()?;
+        let b = path.bounds();
+        let far = [b.left(), b.top(), b.right(), b.bottom()]
+            .iter()
+            .any(|v| v.abs() > MAX_REACH);
+        (!far).then_some(path)
+    }
+}
+
+/// Turns font units with y upwards into pixels with y downwards.
+struct Sink {
+    path: PathBuilder,
+    scale: f32,
+}
+
+impl PathSink for Sink {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.path.move_to(x * self.scale, -y * self.scale);
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.path.line_to(x * self.scale, -y * self.scale);
+    }
+    fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
+        let s = self.scale;
+        self.path.quad_to(cx * s, -cy * s, x * s, -y * s);
+    }
+    fn curve_to(&mut self, ax: f32, ay: f32, bx: f32, by: f32, x: f32, y: f32) {
+        let s = self.scale;
+        self.path
+            .cubic_to(ax * s, -ay * s, bx * s, -by * s, x * s, -y * s);
+    }
+    fn close(&mut self) {
+        self.path.close();
+    }
+}
+
+struct Placed {
+    id: GlyphId,
+    x: f32,
+    y: f32,
+}
+
+struct Block {
+    glyphs: Vec<Placed>,
+    width: f32,
+    height: f32,
+}
+
+fn lay_out(font: &Font, setter: &Setter, text: &str, style: &Style) -> Result<Block> {
+    let line = font
+        .metrics()
+        .h_line()
+        .ok_or_else(|| Error::invalid("font has no horizontal metrics"))?;
+    let ascent = line.ascender.to_f32() * setter.scale;
+    let descent = line.descender.to_f32() * setter.scale;
+    let pitch = (ascent - descent + line.line_gap.to_f32() * setter.scale) * style.line_height;
+
+    let mut block = Block {
+        glyphs: Vec::new(),
+        width: 0.0,
+        height: 0.0,
+    };
+    let mut lines: Vec<(Vec<ShapedGlyph>, f32)> = Vec::new();
+    for source in text.split('\n') {
+        let source = clean(source);
+        let p = Paragraph::new(&source);
+        let ranges = match style.max_width {
+            Some(limit) => setter.wrap(&p, limit)?,
+            None => std::iter::once(0..p.text.len()).collect(),
+        };
+        for range in ranges {
+            let end = range.start + p.text[range.clone()].trim_end().len();
+            let mut glyphs = Vec::new();
+            for piece in p.pieces(range.start..end, true) {
+                glyphs.extend(setter.shape(&p, &piece)?);
+            }
+            // Tracking goes between letters, not after the last one.
+            let width = glyphs.iter().map(|g| g.advance).sum::<f32>()
+                - glyphs.last().map_or(0.0, |g| g.gap);
+            lines.push((glyphs, width));
+        }
+    }
+    block.height = pitch * lines.len() as f32;
+
+    // Lines are aligned within max_width, or within the longest line without one.
+    let field = style
+        .max_width
+        .unwrap_or_else(|| lines.iter().map(|l| l.1).fold(0.0, f32::max));
+    for (i, (glyphs, width)) in lines.into_iter().enumerate() {
+        let baseline = (ascent + pitch * i as f32).round();
+        let mut pen = (field - width) * style.align;
+        block.width = block.width.max(width);
+        let tail = glyphs.len().saturating_sub(2);
+        for (n, g) in glyphs.into_iter().enumerate() {
+            let x = pen + g.dx;
+            if n >= tail {
+                block.width = block.width.max(x + setter.ink_right(g.id));
+            }
+            block.glyphs.push(Placed {
+                id: g.id,
+                x,
+                y: baseline - g.dy,
+            });
+            pen += g.advance;
+        }
+    }
+    let sane = |v: f32| v.is_finite() && v.abs() < 1e9;
+    if !sane(block.width) || !sane(block.height) {
+        return Err(Error::invalid("font has unusable metrics"));
+    }
+    Ok(block)
+}
+
+fn check_style(style: &Style) -> Result<()> {
+    if !(style.size > 0.0 && style.size <= MAX_FONT_SIZE) {
+        return Err(Error::invalid(format!(
+            "font size must be between 0 and {MAX_FONT_SIZE}"
+        )));
+    }
+    if style.max_width.is_some_and(|w| !(w > 0.0 && w.is_finite())) {
+        return Err(Error::invalid("max_width must be a positive number"));
+    }
+    if !(style.line_height > 0.0 && style.line_height <= 10.0) {
+        return Err(Error::invalid("line_height must be between 0 and 10"));
+    }
+    if !(-MAX_FONT_SIZE..=MAX_FONT_SIZE).contains(&style.tracking) {
+        return Err(Error::invalid("tracking is out of range"));
+    }
+    Ok(())
+}
+
+/// Draw `text` with its top-left corner at (`x`, `y`). `\n` starts a new line.
+pub fn draw(
+    dst: &mut Pixels,
+    text: &str,
+    (x, y): (i64, i64),
+    style: &Style,
+    color: [u8; 4],
+) -> Result<()> {
+    check_style(style)?;
+    let font = load_font(style.font)?;
+    guard("text rendering", || {
+        let setter = Setter::new(&font, style.size, style.tracking);
+        let mut paths: HashMap<GlyphId, Option<tiny_skia::Path>> = HashMap::new();
+        let mut shown = Vec::new();
+        let (mut left, mut top, mut right, mut bottom) = (i64::MAX, i64::MAX, 0, 0);
+        for g in lay_out(&font, &setter, text, style)?.glyphs {
+            let path = paths.entry(g.id).or_insert_with(|| setter.path(g.id));
+            let Some(b) = path.as_ref().map(tiny_skia::Path::bounds) else {
+                continue;
+            };
+            let gx = x + (g.x + b.left()).floor() as i64;
+            let gy = y + (g.y + b.top()).floor() as i64;
+            let (w, h) = (b.width().ceil() as i64 + 2, b.height().ceil() as i64 + 2);
+            if let Some((x0, y0, x1, y1)) = visible(dst, gx, gy, w, h) {
+                (left, top) = (left.min(x0), top.min(y0));
+                (right, bottom) = (right.max(x1), bottom.max(y1));
+                shown.push(g);
+            }
+        }
+        if shown.is_empty() {
+            return Ok(());
+        }
+        // One mask for the whole block, so letters that touch or overlap do not
+        // show a seam in translucent colours.
+        let (w, h) = ((right - left) as u32, (bottom - top) as u32);
+        let mut mask = Mask::new(w, h).ok_or_else(|| Error::invalid("text cannot be drawn"))?;
+        for g in &shown {
+            if let Some(Some(path)) = paths.get(&g.id) {
+                let to = Transform::from_translate((x - left) as f32 + g.x, (y - top) as f32 + g.y);
+                mask.fill_path(path, FillRule::Winding, true, to);
+            }
+        }
+        stamp(dst, mask.data(), w as usize, h as usize, left, top, color);
+        Ok(())
+    })
+}
+
+/// Size of the box `text` would occupy, in whole pixels.
+pub fn measure(text: &str, style: &Style) -> Result<(u32, u32)> {
+    check_style(style)?;
+    let font = load_font(style.font)?;
+    guard("text layout", || {
+        let setter = Setter::new(&font, style.size, style.tracking);
+        let block = lay_out(&font, &setter, text, style)?;
+        // Kerning sums like 149.00001 should not cost a pixel.
+        let whole = |v: f32| (v - 0.01).ceil().max(0.0) as u32;
+        Ok((whole(block.width), whole(block.height)))
+    })
+}
+
+/// Characters of `text` that `font` has no picture for, each once, in order.
+pub fn missing(text: &str, font: Option<&Path>) -> Result<String> {
+    let font = load_font(font)?;
+    guard("text layout", || {
+        let setter = Setter::new(&font, 16.0, 0.0);
+        let mut drawn: HashMap<GlyphId, bool> = HashMap::new();
+        let mut out = String::new();
+        for source in text.split('\n') {
+            let source = clean(source);
+            let p = Paragraph::new(&source);
+            for piece in p.pieces(0..p.text.len(), false) {
+                let mut glyphs = setter.shape(&p, &piece)?;
+                glyphs.sort_by_key(|g| g.cluster);
+                let mut groups = glyphs.chunk_by(|a, b| a.cluster == b.cluster).peekable();
+                while let Some(group) = groups.next() {
+                    let from = group.first().map_or(0, |g| g.cluster);
+                    let to = groups
+                        .peek()
+                        .and_then(|g| g.first())
+                        .map_or(piece.range.end, |g| g.cluster);
+                    let letters = || p.text[from..to].chars().filter(|c| !is_blank(*c));
+                    let absent = group.iter().any(|g| g.id == GlyphId::new(0));
+                    let ink = group.iter().any(|g| {
+                        *drawn
+                            .entry(g.id)
+                            .or_insert_with(|| setter.path(g.id).is_some())
+                    });
+                    if !absent && ink {
+                        continue;
+                    }
+                    let unknown = |c: &char| setter.font.nominal_glyph(u32::from(*c)).is_none();
+                    let culprit = letters().find(unknown).or_else(|| letters().next());
+                    out.extend(culprit.filter(|c| !out.contains(*c)));
+                }
+            }
+        }
+        Ok(out)
+    })
+}

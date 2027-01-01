@@ -262,3 +262,160 @@ def test_plugin_manifests_agree() -> None:
     plugin = json.loads((ROOT / "plugin" / ".claude-plugin" / "plugin.json").read_text("utf-8"))
     assert [p["name"] for p in market["plugins"]] == [plugin["name"]]
     assert (ROOT / market["plugins"][0]["source"]).is_dir()
+
+
+def warned(*elements: dict[str, Any], **kw: Any) -> str:
+    return "\n".join(render(scene(*elements), **kw).warnings)
+
+
+@pytest.mark.parametrize("bad", ["Sale \U0001f680", "\u958b\u696d", "\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35"])
+def test_characters_the_font_lacks_are_reported(bad: str) -> None:
+    assert "the font cannot draw" in warned(text(text=bad))
+    pills = {"type": "pills", "items": [bad], "at": [20, 20], "size": 20}
+    assert "the font cannot draw" in warned(pills | {"fill": "#FFFFFF", "color": "#000000"})
+
+
+def test_supported_text_is_not_reported() -> None:
+    for fine in ("Gr\u00fc\u00dfe", "e\u0301", "\u0645\u0631\u062d\u0628\u0627", "a\u200db\u00a0c\u00ad", "office \u2014 \u201cok\u201d\t!"):
+        assert warned(text(text=fine)) == "", fine
+
+
+@pytest.mark.parametrize(
+    "cover",
+    [
+        {"type": "rect", "box": [0, 0, 400, 300], "color": "#FF0000"},
+        {"type": "rect", "box": [20, 20, 40, 80], "color": "#FF0000"},
+        {"type": "circle", "center": [60, 50], "radius": 60, "color": "#FF0000", "blur": 4},
+        {"type": "image", "path": "p.png", "box": [0, 0, 400, 300], "fit": "cover"},
+    ],
+)
+def test_covered_text_is_reported(cover: dict[str, Any], tmp_path: Path) -> None:
+    AIImage.new(40, 30, (255, 0, 0)).save(tmp_path / "p.png")
+    said = warned(text(), cover, base=tmp_path)
+    assert "covered by elements[1]" in said
+    assert "covered" not in warned(cover, text(), base=tmp_path)
+
+
+def test_shapes_beside_text_and_faint_glows_do_not_count_as_covering() -> None:
+    beside = {"type": "rect", "box": [20, 150, 360, 80], "color": "#FF0000"}
+    glow = {"type": "circle", "center": [60, 50], "radius": 60, "color": "#FFD08020", "blur": 9}
+    assert warned(text(), beside, glow) == ""
+
+
+def test_picture_outside_is_reported(tmp_path: Path) -> None:
+    AIImage.new(5, 5).save(tmp_path / "p.png")
+    lost = {"type": "image", "path": "p.png", "box": [900, 900, 50, 50]}
+    assert "outside the picture" in warned(lost, base=tmp_path)
+
+
+def test_files_outside_the_scene_folder_are_refused(tmp_path: Path) -> None:
+    home, other = tmp_path / "home", tmp_path / "home-2"
+    (home / "sub").mkdir(parents=True)
+    other.mkdir()
+    for folder in (home / "sub", other):
+        AIImage.new(5, 5).save(folder / "p.png")
+    (other / "f.ttf").write_bytes((ROOT / "assets" / "DejaVuSans.ttf").read_bytes())
+
+    def el(path: object) -> dict[str, Any]:
+        return {"type": "image", "path": str(path), "box": [0, 0, 50, 50]}
+
+    for inside in ("sub/p.png", "sub/../sub/p.png", home / "sub" / "p.png"):
+        render(scene(el(inside)), base=home)
+    for outside in ("../home-2/p.png", other / "p.png", "//server/share/p.png", "/etc/passwd"):
+        with pytest.raises(SceneError, match="outside the scene's folder"):
+            render(scene(el(outside)), base=home)
+    with pytest.raises(SceneError, match="outside the scene's folder"):
+        render(scene(text(font="../home-2/f.ttf")), base=home)
+    render(scene(el("../home-2/p.png"), text(font=str(other / "f.ttf"))), base=home, allow=[other])
+    with pytest.raises(SceneError, match="not a file name"):
+        render(scene(el("a\0b")), base=home)
+
+    try:
+        (home / "link.png").symlink_to(other / "p.png")
+    except OSError:
+        return  # Windows without the privilege to create links
+    with pytest.raises(SceneError, match="outside the scene's folder"):
+        render(scene(el("link.png")), base=home)
+
+
+def test_scenes_that_cost_too_much_are_refused(tmp_path: Path) -> None:
+    line = {"type": "line", "color": "#FFFFFF"}
+    pills = {"type": "pills", "at": [0, 0], "size": 9, "fill": "#FFFFFF", "color": "#000000"}
+    glow = {"type": "circle", "center": [2000, 2000], "radius": 2000, "color": "#FFFFFF"}
+    AIImage.new(9000, 8000).save(tmp_path / "big.png")
+    cases: list[tuple[str, dict[str, Any]]] = [
+        ("too large", scene(size=(8192, 8192))),
+        ("goes up to 20000 points", scene(line | {"points": [[0, 0]] * 20_001})),
+        ("too many points", scene(line | {"points": [[0, 0], [300, 0]] * 999, "smooth": True})),
+        ("too many points", scene(*[line | {"points": [[0, 0]] * 20_000}] * 11)),
+        ("too much text", scene(text(text="a " * 5001))),
+        ("at most 1000 labels", scene(pills | {"items": ["a"] * 1001})),
+        ("'blur' is out of range", scene(glow | {"blur": 1001})),
+        ("72000000|too large", scene({"type": "image", "path": "big.png", "box": [0, 0, 9, 9]})),
+    ]
+    for message, bad in cases:
+        with pytest.raises(SceneError, match=message):
+            render(bad, base=tmp_path)
+
+
+def test_total_work_is_limited(monkeypatch: pytest.MonkeyPatch) -> None:
+    dot = {"type": "rect", "box": [0, 0, 9, 9], "color": "#FFFFFF"}
+    monkeypatch.setattr("kxco_blazon.scene.MAX_WORK", 400 * 300 * 3)
+    render(scene(dot, dot, dot))
+    with pytest.raises(SceneError, match="takes too long"):
+        render(scene(dot, dot, dot, dot))
+
+
+def test_stroke_width_keeps_its_fraction() -> None:
+    def light(width: float) -> int:
+        el = {"type": "rect", "box": [50, 50, 200, 100], "color": "#00000000"}
+        el |= {"stroke": "#FFFFFF", "stroke_width": width}
+        return int(render(scene(el)).image.to_numpy()[..., 0].sum())
+
+    seen = [light(w) for w in (0.25, 0.5, 1, 1.5, 2, 2.5)]
+    assert seen[0] > 0 and all(b > a * 1.1 for a, b in zip(seen, seen[1:]))
+    assert light(0.1) > 0
+    idle = {"type": "rect", "box": [5, 5, 9, 9], "color": "#FFFFFF", "stroke_width": 3}
+    assert "does nothing without 'stroke'" in warned(idle)
+
+
+def test_transparent_backgrounds(tmp_path: Path) -> None:
+    clear = scene(text(color="#000000")) | {"background": "#00000000"}
+    out = render(clear)
+    assert out.warnings == [] and out.image.channels == 4
+    source, target = tmp_path / "a.json", tmp_path / "a.jpg"
+    source.write_text(json.dumps(clear))
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        assert main([str(source), str(target)]) == 0
+    assert "no transparency" in said.getvalue()
+    arr = AIImage.open(target).to_numpy()
+    assert arr[200, 200].min() > 250 and arr.min() < 10
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "[" * 200_000,
+        '{"size": [100, 1' + "0" * 400 + '], "background": "#000000", "elements": []}',
+        '{"size": [100, 1e999], "background": "#000000", "elements": []}',
+    ],
+)
+def test_hostile_json_is_an_ordinary_error(raw: str, tmp_path: Path) -> None:
+    source, said = tmp_path / "a.json", io.StringIO()
+    source.write_text(raw)
+    with contextlib.redirect_stderr(said):
+        assert main([str(source), str(tmp_path / "a.png")]) == 1
+    assert said.getvalue().startswith("error:") and len(said.getvalue()) < 300
+
+
+def test_allow_on_the_command_line(tmp_path: Path) -> None:
+    (tmp_path / "s").mkdir()
+    (tmp_path / "art").mkdir()
+    AIImage.new(5, 5).save(tmp_path / "art" / "p.png")
+    el = {"type": "image", "path": "../art/p.png", "box": [0, 0, 50, 50]}
+    source, target = tmp_path / "s" / "a.json", str(tmp_path / "a.png")
+    source.write_text(json.dumps(scene(el)))
+    with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+        assert main([str(source), target]) == 1
+        assert main([str(source), target, "--allow", str(tmp_path / "art")]) == 0

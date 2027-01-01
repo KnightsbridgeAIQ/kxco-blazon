@@ -1,0 +1,33 @@
+# Changelog
+
+## Unreleased
+
+### Changed
+
+- A scene can only use pictures and fonts in its own folder, plus the system's font
+  folders. Allow others with `--allow FOLDER` or `render(..., allow=[...])`.
+- Scenes are limited to 33 megapixels, 20,000 points and 10,000 characters an element,
+  200,000 points, 50,000 characters and 1000 pill labels in all, 67-megapixel picture
+  files, and a ceiling on total drawing work.
+- Text is set with HarfRust instead of fontdue. Glyphs may sit a fraction of a pixel
+  from where they did.
+- Saving a scene with a transparent background as JPEG fills it with white.
+
+### Added
+
+- Arabic and Hebrew run right to left, and Arabic and Indian scripts are joined.
+- Kerning from a font's GPOS table, and ligatures.
+- Warnings for characters the font lacks, text covered by something drawn later,
+  pictures outside the canvas, `stroke_width` without `stroke`, and colliding letters.
+- `missing_characters()`, and `max_pixels` for `open()` and `from_bytes()`.
+- `draw_rounded_rect()` takes fractional positions and sizes.
+
+### Fixed
+
+- Rectangle outlines keep fractional widths; thin ones used to vanish.
+- Text on a transparent background was judged against black.
+- Huge numbers and deeply nested JSON gave a traceback.
+- Enormous rectangles raised a panic that `except Exception` did not catch.
+- Fonts are far smaller in memory, and only recent ones are kept. Some damaged fonts
+  took half a minute to draw.
+- Blurring uses less memory.

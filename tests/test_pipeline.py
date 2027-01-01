@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import io
 import multiprocessing
 import pickle
@@ -686,3 +687,82 @@ def test_torch_round_trip() -> None:
     np.testing.assert_array_equal(AIImage.from_torch(wild).to_numpy()[0, 0], (0, 255, 0))
     with pytest.raises(ValueError):
         AIImage.from_torch(torch.zeros(5, 4, 4))
+
+
+def test_kerning_and_joined_scripts() -> None:
+    def width(text: str) -> int:
+        return blazon.measure_text(text, 200)[0]
+
+    assert width("AV") < width("A") + width("V") - 10
+    # Joined letters are narrower than the same letters standing apart.
+    beh = "\u0628"
+    assert width(beh * 3) < width("\u200c".join(beh * 3)) - 50
+
+
+def test_right_to_left_text_runs_right_to_left() -> None:
+    def columns(text: str) -> np.ndarray:
+        image = AIImage.new(400, 90).draw_text(text, 0, 0, 60)
+        return image.to_numpy()[..., 0].max(axis=0) > 128
+
+    alef, shin = "\u05d0", "\u05e9"
+    first = int(np.flatnonzero(columns(alef)).max() - np.flatnonzero(columns(alef)).min())
+    both = np.flatnonzero(columns(alef + shin))
+    both_reversed = np.flatnonzero(columns(shin + alef))
+    assert first > 0 and both.size and both_reversed.size
+    # The second letter of the word is the one at the left.
+    left = AIImage.new(400, 90).draw_text(alef + shin, 0, 0, 60).crop(0, 0, 30, 90).to_numpy()
+    want = AIImage.new(400, 90).draw_text(shin, 0, 0, 60).crop(0, 0, 30, 90).to_numpy()
+    assert np.abs(left.astype(int) - want).mean() < 3
+
+
+def test_missing_characters() -> None:
+    assert blazon.missing_characters("Hello, \u00fc\u03a9\u0416 \u0645") == ""
+    assert blazon.missing_characters("a\u958bb\u696d\u958b\n\U0001f680") == "\u958b\u696d\U0001f680"
+
+
+def test_overlapping_letters_leave_no_seam() -> None:
+    image = AIImage.new(300, 90).draw_text("HHHH", 0, 0, 60, (255, 255, 255, 100), tracking=-20)
+    assert image.to_numpy().max() <= 101
+
+
+def test_unusable_fonts(tmp_path: Path) -> None:
+    for name, data in {"empty": b"", "junk": b"\0\1\0\0" + b"x" * 900}.items():
+        (tmp_path / name).write_bytes(data)
+        with pytest.raises(ValueError, match=name):
+            AIImage.new(9, 9).draw_text("x", 0, 0, font=tmp_path / name)
+    with pytest.raises((ValueError, OSError)):
+        AIImage.new(9, 9).draw_text("x", 0, 0, font=tmp_path)
+
+
+def test_damaged_fonts_never_escape_as_a_panic(tmp_path: Path) -> None:
+    good = (Path(__file__).parent.parent / "assets" / "DejaVuSansMono.ttf").read_bytes()
+    rng = np.random.default_rng(5)
+    for i in range(150):
+        data = bytearray(good)
+        for at in rng.integers(0, 2000 if i % 2 else len(data), 8):
+            data[at] = rng.integers(0, 256)
+        path = tmp_path / f"{i}.ttf"
+        path.write_bytes(data)
+        with contextlib.suppress(ValueError):
+            AIImage.new(120, 40).draw_text("Hamburg 1", 0, 0, 24, font=path)
+
+
+def test_max_pixels(tmp_path: Path) -> None:
+    AIImage.new(100, 50).save(tmp_path / "a.png")
+    assert blazon.open(tmp_path / "a.png", max_pixels=5000).size == (100, 50)
+    with pytest.raises(ValueError, match="too large"):
+        blazon.open(tmp_path / "a.png", max_pixels=4999)
+    deep = io.BytesIO()
+    Image.fromarray(np.zeros((50, 100), np.uint16)).save(deep, "png")
+    AIImage.from_bytes(deep.getvalue(), max_pixels=5000)
+
+
+def test_rounded_rect_extremes() -> None:
+    image = AIImage.new(20, 20)
+    with pytest.raises(ValueError, match="too large"):
+        image.draw_rounded_rect(-(2.0**31), -(2.0**31), 2.0**32, 2.0**32, 1e30)
+    for bad in [(0, 0, -1, 5), (float("nan"), 0, 5, 5), (0, 0, float("inf"), 5)]:
+        with pytest.raises(ValueError, match="rectangle needs"):
+            image.draw_rounded_rect(*bad)
+    half = image.draw_rounded_rect(5.5, 5, 5, 5, color=(255, 255, 255)).to_numpy()
+    assert 110 < half[7, 5, 0] < 145 and half[7, 7, 0] == 255
