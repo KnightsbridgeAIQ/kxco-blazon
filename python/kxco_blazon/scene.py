@@ -22,7 +22,7 @@ from typing import Any, TypeVar, cast
 
 import numpy as np
 
-from . import AIImage, Align, _core, _icons, _path, chart, measure_text, missing_characters, motion, pdf
+from . import AIImage, Align, _core, _icons, _path, chart, measure_text, missing_characters, motion, pdf, stack
 from ._fonts import BUILT_IN
 from ._fonts import file as font_file
 from .brand import PLAIN, SKIP, Brand, BrandError
@@ -45,6 +45,8 @@ MAX_WORK = 12_000_000_000
 BLUR_COST = 40
 DECODE_COST = 8
 TURN_COST = 60
+MEASURE_COST = 3000
+LETTER_COST = 800
 #: Pictures are worked on in strips or squares of this many pixels.
 STRIP = 256
 CLEAR = (0, 0, 0, 0)
@@ -89,6 +91,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "bars": ("box", "labels", "values", "size", "color", "ink"),
     "lines": ("box", "labels", "series", "size", "ink"),
     "table": ("box", "columns", "rows", "size", "ink"),
+    "stack": ("box", "items"),
 }
 OPTIONAL: dict[str, tuple[str, ...]] = {
     "text": ("font", "align", "valign", "line_height", "tracking")
@@ -107,6 +110,7 @@ OPTIONAL: dict[str, tuple[str, ...]] = {
     "bars": ("direction", "highlight", "rest", "prefix", "suffix", "decimals", "font"),
     "lines": ("zero", "grid", "width", "prefix", "suffix", "decimals", "font"),
     "table": ("grid", "font", "head_font"),
+    "stack": ("direction", "gap", "align", "valign", "fill", "radius", "pad"),
 }
 
 
@@ -253,6 +257,60 @@ class _Ink:
     pixels: np.ndarray[Any, Any]
 
 
+@dataclass
+class _Setting:
+    """A text and how it is set, apart from its size."""
+
+    #: With :data:`_MARK` around marked words, and without.
+    text: str
+    plain: str
+    font: str
+    mark_font: str | None
+    leading: float
+    tracking: float
+    #: Told how many letters are about to be measured.
+    counted: Callable[[int], None]
+
+    def __post_init__(self) -> None:
+        self.face = font_file(self.font)
+        self.other = None if self.mark_font is None else font_file(self.mark_font)
+        self.words: list[str] = []
+        on = False
+        for word in self.text.split():
+            self.words.append(_MARK + word if on else word)
+            on ^= word.count(_MARK) % 2 == 1
+
+    def _size(
+        self, text: str, size: float, room: float | None = None, balance: bool = False
+    ) -> tuple[int, int]:
+        self.counted(len(text))
+        return _core.measure_text(
+            text, size, self.face, room, self.leading, self.tracking, self.other, balance
+        )
+
+    def measure(
+        self, size: float, room: float | None, balance: bool = False
+    ) -> tuple[int, int]:
+        return self._size(self.text, size, room, balance)
+
+    def longest(self, size: float) -> int:
+        """Width of the longest word."""
+        return max((self._size(word, size)[0] for word in self.words), default=0)
+
+    def pitch(self, size: float) -> int:
+        """Height of one line."""
+        return self._size("H", size)[1]
+
+    def air(self, size: float) -> tuple[float, float]:
+        """Space above the capitals of the first line and below the last baseline."""
+        self.counted(1)
+        letter = _core.text_outline("H", 0, 0, size, self.face, None, self.leading)
+        if not letter:
+            return 0, 0
+        _, top, _, tall = _path.bounds(_path.read(letter))
+        return top, self.pitch(size) - top - tall
+
+
 #: ``draw(image, color, dx, dy, inset)`` draws a shape moved by ``(-dx, -dy)``.
 _Draw = Callable[[AIImage, RGBA, int, int, float], AIImage]
 #: ``outline(inset)`` is the same shape as PDF path operators.
@@ -279,6 +337,7 @@ class _Renderer:
         self.inks: list[_Ink] = []
         self.sizes: list[tuple[str, float]] = []
         self.work = self.letters = self.labels = self.corners = 0
+        self.items = self.planned = 0
 
     def draw(self, el: _Element) -> None:
         drawers: dict[str, Callable[[_Element], None]] = {
@@ -297,6 +356,7 @@ class _Renderer:
             "bars": self.bars,
             "lines": self.lines,
             "table": self.table,
+            "stack": self.stack,
         }
         drawers[el.raw["type"]](el)
 
@@ -308,6 +368,12 @@ class _Renderer:
                 "the scene takes too long to draw; use a smaller 'size', fewer elements "
                 "or less 'blur'"
             )
+
+    def measured(self, el: _Element, letters: int, calls: int = 1) -> None:
+        """Count text that is measured, which fitting does over and over."""
+        self.work += calls * MEASURE_COST + letters * LETTER_COST
+        if self.work > MAX_WORK:
+            raise el.fail("the text takes too long to fit; use fewer or shorter texts")
 
     def find(self, el: _Element, name: str, folders: Sequence[str] = ()) -> Path:
         """Locate a file named by the scene, which may only reach into the scene's
@@ -761,6 +827,9 @@ class _Renderer:
         small = min(h * 0.13, room / (5.2 if narrow else 10.6))
         self.text(part("text", text=spaced, font="mono", size=small, **words))
 
+    def stack(self, el: _Element) -> None:
+        stack.Stack(self, el).draw()
+
     # Charts
 
     def assemble(self, el: _Element, parts: list[dict[str, Any]]) -> None:
@@ -850,71 +919,66 @@ class _Renderer:
                     f"carry it {math.ceil(past)} px further for the bleed"
                 )
 
-    def text(self, el: _Element) -> None:
+    def setting(self, el: _Element) -> _Setting:
         text = el.string("text").replace(_MARK, "")
+        font, mark_font, plain = self.font(el, "sans"), None, text
+        if "mark" in el.raw:
+            mark_font = self.font(el.part("mark", ("color", "font")), font)
+            if text.count("**") % 2:
+                raise el.fail("'text' has a ** without a partner")
+            plain, text = text.replace("**", ""), text.replace("**", _MARK)
+        return _Setting(
+            text,
+            plain,
+            font,
+            mark_font,
+            el.number("line_height", 1, low=0.5),
+            el.number("tracking", 0, low=-2000, high=2000),
+            lambda letters: self.measured(el, letters),
+        )
+
+    def text(self, el: _Element) -> None:
         x, y, w, h = el.box()
         wanted = el.number("size", low=1)
         color = el.color("color")
-        font = self.font(el, "sans")
         align = cast(Align, el.choice("align", "left", ("left", "center", "right")))
         valign = el.choice("valign", "top", ("top", "middle", "bottom"))
-        leading = el.number("line_height", 1, low=0.5)
-        tracking = el.number("tracking", 0, low=-2000, high=2000)
         angle = el.number("rotate", 0)
-        most = el.number("lines", 1000, low=1)
         fit, balance, trim = el.flag("fit"), el.flag("balance"), el.flag("trim")
-        mark_color, mark_font = color, None
-        plain = text
+        most = el.number("lines", 1000, low=1)
+        kind = self.setting(el)
+        text, plain, tracking, mark_font = kind.text, kind.plain, kind.tracking, kind.mark_font
+        mark_color = color
         if "mark" in el.raw:
             mark = el.part("mark", ("color", "font"))
             if "color" in mark.raw:
                 mark_color = mark.color("color")
-            mark_font = self.font(mark, font)
-            if text.count("**") % 2:
-                raise el.fail("'text' has a ** without a partner")
-            plain, text = text.replace("**", ""), text.replace("**", _MARK)
             if _MARK not in text:
                 self.out.warnings.append(f"{el.where}: 'mark' does nothing without **words** in 'text'")
         self.count(el, plain)
+        leading = kind.leading
         if wanted > 2000 or leading > 10:
             raise el.fail("'size' goes up to 2000 and 'line_height' up to 10")
         if not plain.strip():
             return
         if tracking < -wanted / 4:
             self.out.warnings.append(f"{el.where}: 'tracking' is so tight that letters collide")
-        face = font_file(font)
-        other = None if mark_font is None else font_file(mark_font)
-
-        def measured(size: float, text: str = text, room: float | None = w) -> tuple[int, int]:
-            return _core.measure_text(text, size, face, room, leading, tracking, other)
-
-        def air(size: float) -> tuple[float, float]:
-            """Space above the capitals of the first line and below the last baseline."""
-            letter = _core.text_outline("H", 0, 0, size, face, None, leading)
-            if not letter:
-                return 0, 0
-            _, top, _, tall = _path.bounds(_path.read(letter))
-            return top, measured(size, "H", None)[1] - top - tall
-
-        words, on = [], False
-        for word in text.split():
-            words.append(_MARK + word if on else word)
-            on ^= word.count(_MARK) % 2 == 1
+        face, other = kind.face, kind.other
 
         def fits(size: float) -> bool:
             # A word that would have to be broken counts as not fitting.
-            if max(measured(size, word, None)[0] for word in words) > w:
+            if kind.longest(size) > w:
                 return False
-            tall = measured(size)[1]
-            if "lines" in el.raw and tall > (most + 0.5) * measured(size, "H", None)[1]:
+            tall = kind.measure(size, w)[1]
+            if "lines" in el.raw and tall > (most + 0.5) * kind.pitch(size):
                 return False
-            return tall - (sum(air(size)) if trim else 0) <= h
+            return tall - (sum(kind.air(size)) if trim else 0) <= h
 
         size = wanted
         while size > 6 and not fits(size):
             size = max(6.0, size - max(0.5, size * 0.02))
-        tw, th = _core.measure_text(text, size, face, w, leading, tracking, other, balance)
-        above, below = air(size)
+        tw, th = kind.measure(size, w, balance)
+        above, below = kind.air(size)
         body = th - above - below
         lift, tall = (above, body) if trim else (0.0, float(th))
         top = y - lift + {"top": 0.0, "middle": (h - tall) / 2, "bottom": h - tall}[valign]
@@ -967,10 +1031,10 @@ class _Renderer:
                 )
             )
 
-        check = [(plain, font)]
+        check = [(plain, kind.font)]
         if mark_font is not None:
             pieces = text.split(_MARK)
-            check = [("".join(pieces[::2]), font), ("".join(pieces[1::2]), mark_font)]
+            check = [("".join(pieces[::2]), kind.font), ("".join(pieces[1::2]), mark_font)]
         self.letter(el, name, inner, check, draw)
 
     def pills(self, el: _Element) -> None:
@@ -997,17 +1061,7 @@ class _Renderer:
         fill, color = el.color("fill"), el.color("color")
 
         height = round(size * 2)
-        rows: list[list[tuple[str, int, int]]] = [[]]
-        used = 0.0
-        for item in items:
-            tw, th = measure_text(item, size, font=font)
-            width = round(tw + size * 1.8)
-            if rows[-1] and used + width > room:
-                rows.append([])
-                used = 0.0
-            rows[-1].append((item, width, th))
-            used += width + gap
-        for row in rows:
+        for row in _pill_rows(items, size, font, gap, room):
             total = sum(width for _, width, _ in row) + gap * (len(row) - 1)
             at = x + {"left": 0.0, "center": (room - total) / 2, "right": room - total}[align]
             for item, width, th in row:
@@ -1103,6 +1157,23 @@ class _Renderer:
             self.out.warnings.append(
                 f"{name}: hard to read, contrast {worst:.1f} where {needed:g} is needed"
             )
+
+
+def _pill_rows(
+    items: Sequence[str], size: float, font: str, gap: float, room: float
+) -> list[list[tuple[str, int, int]]]:
+    """Which labels go on which row, each with its width and the height of its text."""
+    rows: list[list[tuple[str, int, int]]] = [[]]
+    used = 0.0
+    for item in items:
+        tw, th = measure_text(item, size, font=font)
+        width = round(tw + size * 1.8)
+        if rows[-1] and used + width > room:
+            rows.append([])
+            used = 0.0
+        rows[-1].append((item, width, th))
+        used += width + gap
+    return rows
 
 
 def _differs(a: np.ndarray[Any, Any], b: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
@@ -1271,7 +1342,7 @@ def _film(
         raise motion.MotionError(f"at most {motion.MAX_MOVING} elements can move, got {moving}")
     if not moving:
         r.out.warnings.append("scene: nothing moves; give elements an 'enter'")
-    words = [enter for el, enter in parts if el.raw["type"] in ("text", "pills")]
+    words = [enter for el, enter in parts if el.raw["type"] in ("text", "pills", "stack")]
     if words and all(words):
         r.out.warnings.append(
             "scene: the first frame has no text, and many places show only that frame; "
@@ -1284,6 +1355,7 @@ def _film(
         brush.work = r.work
         for el, when in run:
             brush.spend(el, backdrop.width * backdrop.height * 4)
+            brush.items = brush.planned = 0
             brush.draw(el)
         r.work = brush.work
         layer = motion.Layer.cut(brush.image, when)

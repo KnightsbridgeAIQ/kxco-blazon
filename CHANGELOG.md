@@ -11,6 +11,8 @@
 - `path` element, and `AIImage.draw_path`, for SVG path data.
 - Text: `mark` gives the words between `**` another colour or font, `fit` fills the box,
   `lines` limits how many there are, `balance` evens out the lines, and `trim` places text by its letters.
+- `stack` element: items placed one after another, down or across, with even gaps, and inside
+  each other for rows, buttons and cards. Positions no longer have to be worked out.
 - `rotate` for text, shapes, icons and pictures; `focus` and `duotone` for photographs.
 
 ### Changed
@@ -19,6 +21,8 @@
 - Text positions are now reported from the top of the capitals to the last baseline. Empty
   space around letters no longer counts as an overlap or as running off the edge.
 - Large pictures with rounded corners or `opacity` need about a third of the memory.
+- Text in a font file is measured up to a hundred times faster where the disk is slow, and
+  measuring counts towards the limit on drawing work.
 
 ## 0.3.0 - 2027-01-01
 

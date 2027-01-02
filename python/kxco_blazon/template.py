@@ -169,12 +169,24 @@ def mirror(scene: Mapping[str, Any]) -> dict[str, Any]:
     ground = scene.get("background")
     if isinstance(ground, Mapping) and _number(ground.get("angle", 90)):
         out["background"] = {**ground, "angle": 180 - ground.get("angle", 90)}
-    turned: list[Any] = []
-    for raw in elements:
-        if not isinstance(raw, Mapping):
-            turned.append(raw)
-            continue
+
+    def one(raw: Any, depth: int = 0) -> Any:
+        if not isinstance(raw, Mapping) or depth > 20:
+            return raw
         el = dict(raw)
+        if el.get("type") == "stack" and isinstance(el.get("items"), list):
+            el["items"] = [one(item, depth + 1) for item in el["items"]]
+            if el.get("direction") == "across":
+                el["items"].reverse()
+                # A gap goes before an item, so each moves over to its neighbour.
+                items = [i for i in el["items"] if isinstance(i, dict)]
+                spaces = [i.pop("space", None) for i in items]
+                for item, space in zip(items[1:], spaces):
+                    if space is not None:
+                        item["space"] = space
+        # The items of a stack get their places and, unless they say otherwise, their
+        # alignment from it.
+        inside = depth > 0
         box, at, points = el.get("box"), el.get("at"), el.get("points")
         if isinstance(box, list) and len(box) == 4 and all(map(_number, box)):
             el["box"] = [wide - box[0] - box[2], *box[1:]]
@@ -185,7 +197,8 @@ def mirror(scene: Mapping[str, Any]) -> dict[str, Any]:
         if _pair(at) and _number(el.get("max_width", 0)):
             room = el.get("max_width", wide - raw["at"][0])
             el["at"], el["max_width"] = [wide - raw["at"][0] - room, raw["at"][1]], room
-        if el.get("type") in ("text", "pills") and isinstance(el.get("align", "left"), str):
+        aligned = "align" in el or not inside
+        if aligned and el.get("type") in ("text", "pills", "stack") and isinstance(el.get("align", "left"), str):
             align = el.get("align", "left")
             el["align"] = other.get(align, align)
         if _number(el.get("rotate")):
@@ -193,6 +206,7 @@ def mirror(scene: Mapping[str, Any]) -> dict[str, Any]:
         enter = el.get("enter")
         if isinstance(enter, Mapping) and isinstance(enter.get("from"), str):
             el["enter"] = {**enter, "from": other.get(enter["from"], enter["from"])}
-        turned.append(el)
-    out["elements"] = turned
+        return el
+
+    out["elements"] = [one(raw) for raw in elements]
     return out

@@ -105,6 +105,12 @@ drawing work are all capped, so a hostile scene ends in an error. To serve stran
 still run Blazon with a time and memory limit: the heaviest scenes allowed take around
 half a minute and 1 GB.
 
+## Layout
+
+A `stack` places its items one after another, down or across, and stacks go inside stacks:
+enough for a price list, a menu, steps, cards and buttons. Blazon measures the text, so a
+longer name moves everything below it along instead of running into it.
+
 ## Fonts
 
 ![The twenty-four fonts that come with Blazon, each setting a short line of text](https://raw.githubusercontent.com/KnightsbridgeAIQ/kxco-blazon/main/docs/fonts.png)
