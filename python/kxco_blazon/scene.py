@@ -45,6 +45,8 @@ MAX_WORK = 12_000_000_000
 BLUR_COST = 40
 DECODE_COST = 8
 TURN_COST = 60
+MEASURE_COST = 3000
+LETTER_COST = 800
 #: Pictures are worked on in strips or squares of this many pixels.
 STRIP = 256
 CLEAR = (0, 0, 0, 0)
@@ -266,6 +268,8 @@ class _Setting:
     mark_font: str | None
     leading: float
     tracking: float
+    #: Told how many letters are about to be measured.
+    counted: Callable[[int], None]
 
     def __post_init__(self) -> None:
         self.face = font_file(self.font)
@@ -279,6 +283,7 @@ class _Setting:
     def _size(
         self, text: str, size: float, room: float | None = None, balance: bool = False
     ) -> tuple[int, int]:
+        self.counted(len(text))
         return _core.measure_text(
             text, size, self.face, room, self.leading, self.tracking, self.other, balance
         )
@@ -298,6 +303,7 @@ class _Setting:
 
     def air(self, size: float) -> tuple[float, float]:
         """Space above the capitals of the first line and below the last baseline."""
+        self.counted(1)
         letter = _core.text_outline("H", 0, 0, size, self.face, None, self.leading)
         if not letter:
             return 0, 0
@@ -362,6 +368,12 @@ class _Renderer:
                 "the scene takes too long to draw; use a smaller 'size', fewer elements "
                 "or less 'blur'"
             )
+
+    def measured(self, el: _Element, letters: int, calls: int = 1) -> None:
+        """Count text that is measured, which fitting does over and over."""
+        self.work += calls * MEASURE_COST + letters * LETTER_COST
+        if self.work > MAX_WORK:
+            raise el.fail("the text takes too long to fit; use fewer or shorter texts")
 
     def find(self, el: _Element, name: str, folders: Sequence[str] = ()) -> Path:
         """Locate a file named by the scene, which may only reach into the scene's
@@ -922,6 +934,7 @@ class _Renderer:
             mark_font,
             el.number("line_height", 1, low=0.5),
             el.number("tracking", 0, low=-2000, high=2000),
+            lambda letters: self.measured(el, letters),
         )
 
     def text(self, el: _Element) -> None:

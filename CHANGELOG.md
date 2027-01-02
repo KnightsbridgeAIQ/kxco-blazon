@@ -21,6 +21,8 @@
 - Text positions are now reported from the top of the capitals to the last baseline. Empty
   space around letters no longer counts as an overlap or as running off the edge.
 - Large pictures with rounded corners or `opacity` need about a third of the memory.
+- Text in a font file is measured up to a hundred times faster where the disk is slow, and
+  measuring counts towards the limit on drawing work.
 
 ## 0.3.0 - 2027-01-01
 
