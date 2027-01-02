@@ -1,0 +1,188 @@
+{
+ "event": {
+  "label": "LIVE JAZZ",
+  "title": "Blue Hour",
+  "detail": "Three sets, one long evening",
+  "date": "Saturday 20 June",
+  "time": "Doors 8 pm",
+  "place": "The Cellar Room",
+  "entry": "Tickets $18"
+ },
+ "invitation": {
+  "first": "Elena Marsh",
+  "joiner": "and",
+  "second": "Tom Okafor",
+  "date": "Saturday the fifth of September",
+  "time": "Two o'clock",
+  "place": "Alder House",
+  "reply": "Kindly reply by 1 August"
+ },
+ "party": {
+  "headline": "Leo is turning 6",
+  "detail": "Come as your favourite dinosaur",
+  "date": "Saturday, 2 pm",
+  "place": "8 Oak Road",
+  "reply": "Tell Sam if you can come",
+  "icon": "balloon"
+ },
+ "opening": {
+  "name": "Juniper Lane Coffee",
+  "date": "Friday 12 March, 7 am",
+  "place": "14 Mill Street",
+  "offer": "First 50 coffees free",
+  "icon": "coffee"
+ },
+ "menu": {
+  "name": "Osteria Fenn",
+  "subtitle": "Set menu",
+  "dishes_1": "Burrata with peach\nCured trout",
+  "dishes_2": "Tagliatelle with ragù\nRoast hake with fennel",
+  "dishes_3": "Lemon tart",
+  "title_3": "Dessert",
+  "price": "Three courses €38"
+ },
+ "price-list": {
+  "name": "Halden Hair",
+  "item_1": "Cut",
+  "price_1": "£45",
+  "item_2": "Cut and finish",
+  "price_2": "£60",
+  "item_3": "Colour",
+  "price_3": "from £85",
+  "item_4": "Balayage",
+  "price_4": "from £140",
+  "item_5": "Treatment",
+  "price_5": "£25",
+  "note": "Book at haldenhair.example"
+ },
+ "product": {
+  "name": "Northwind Desk",
+  "headline": "The desk that remembers your height",
+  "detail": "One touch brings it back to where you like it.",
+  "action": "Ships 1 May",
+  "icon": "desk"
+ },
+ "sale": {
+  "shop": "Kestrel Outdoor",
+  "headline": "Winter sale",
+  "offer": "40% off",
+  "after": "all jackets",
+  "ends": "Ends Sunday"
+ },
+ "job": {
+  "company": "Brightwell",
+  "role": "Senior nurse",
+  "place": "Leeds",
+  "terms": "Full time",
+  "apply": "Apply by 30 April"
+ },
+ "report": {
+  "title": "State of Rural Broadband 2027",
+  "author": "Fenland Policy Institute",
+  "date": "January 2027"
+ },
+ "book": {
+  "title": "The Salt Road",
+  "author": "Hannah Vance"
+ },
+ "podcast": {
+  "name": "Slow Money",
+  "hosts": "Priya Nair and Joel Katz"
+ },
+ "talk": {
+  "title": "Post-quantum signatures in practice",
+  "speaker": "Dr Imran Sayed",
+  "date": "14 April, 6 pm",
+  "place": "Online"
+ },
+ "thumbnail": {
+  "headline": "5 mistakes **ruining** your squat",
+  "icon": "barbell"
+ },
+ "steps": {
+  "headline": "Switch energy supplier in four steps",
+  "step_1": "Compare",
+  "detail_1": "Look at prices for your postcode",
+  "step_2": "Choose",
+  "detail_2": "Pick the deal that suits you",
+  "step_3": "Confirm",
+  "detail_3": "Your new supplier tells the old one",
+  "step_4": "Done",
+  "detail_4": "It takes 5 days"
+ },
+ "comparison": {
+  "headline": "Which plan fits you?",
+  "left": "Basic",
+  "left_price": "$9",
+  "left_unit": "a month",
+  "left_1": "1 user",
+  "left_2": "Email support",
+  "right": "Team",
+  "right_price": "$29",
+  "right_unit": "a month",
+  "right_1": "10 users",
+  "right_2": "Phone support"
+ },
+ "bar-chart": {
+  "headline": "North brings in more than a third of revenue",
+  "about": "Revenue by region, $ millions"
+ },
+ "line-chart": {
+  "headline": "Rates have come down from their 2023 peak",
+  "about": "Interest rate at the end of the year"
+ },
+ "listing": {
+  "headline": "Three-bedroom house",
+  "address": "22 Larch Avenue",
+  "price": "£425,000",
+  "fact_1": "Garden",
+  "fact_2": "Garage",
+  "fact_3": "South facing",
+  "icon_1": "tree",
+  "icon_2": "garage",
+  "icon_3": "sun"
+ },
+ "banner": {
+  "name": "Tally",
+  "headline": "The expense app that reads your receipts",
+  "action": "Try it free",
+  "icon": "receipt"
+ },
+ "business-card": {
+  "name": "Noor Haddad",
+  "role": "Landscape Architect",
+  "phone": "+44 20 7946 0000",
+  "email": "noor@haddadgardens.example",
+  "icon": "plant"
+ },
+ "milestone": {
+  "number": "10,000",
+  "what": "readers",
+  "before": "Thank you to our",
+  "from": "The Weekly Ledger"
+ },
+ "appeal": {
+  "name": "Harbour Food Bank",
+  "headline": "**200** volunteers needed",
+  "detail": "This December",
+  "action": "harbourfoodbank.example"
+ },
+ "carousel": {
+  "number": "1",
+  "headline": "Write the headline first",
+  "detail": "If you cannot say it in six words, the picture will not say it either.",
+  "footer": "example.com"
+ },
+ "notice": {
+  "headline": "Closed for the holidays",
+  "detail": "We are back on Monday 4 January.",
+  "when_1": "24 December",
+  "what_1": "9 am to 1 pm",
+  "when_2": "25 to 31 December",
+  "what_2": "Closed",
+  "when_3": "From 4 January",
+  "what_3": "9 am to 6 pm",
+  "contact": "Urgent? Call 020 7946 0000",
+  "icon": "clock"
+ }
+}

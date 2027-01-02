@@ -1,0 +1,84 @@
+{
+  "about": "Talk, webinar or class with its speaker",
+  "look": {
+    "paper": "#F4F6FB", "ink": "#151A33", "accent": "#6C5CE7", "muted": "#5D6480", "heading": "space-grotesk-bold",
+    "body": "space-grotesk"
+  },
+  "fields": {
+    "label": { "about": "Kind of event", "default": "Talk" }, "title": "Title of the talk", "speaker": "Speaker",
+    "role": { "about": "Who the speaker is", "default": "" }, "date": "Date and time", "place": "Where, or online",
+    "photo": { "about": "Picture of the speaker", "default": "" },
+    "icon": { "about": "Icon, if there is no photo", "default": "presentation-chart" }
+  },
+  "size": [1200, 627],
+  "background": "$ink",
+  "elements": [
+    { "id": "tile", "type": "rect", "box": [800, 70, 330, 330], "color": "$accent", "radius": 36 },
+    { "id": "icon", "type": "icon", "name": "{{icon}}", "box": [875, 145, 180, 180], "color": "$on-accent" },
+    {
+      "id": "photo", "type": "image", "path": "{{photo}}", "box": [800, 70, 330, 330], "fit": "cover", "radius": 36,
+      "focus": [0.5, 0.2]
+    },
+    {
+      "id": "words", "type": "stack", "box": [70, 70, 680, 330],
+      "items": [
+        {
+          "type": "stack",
+          "items": [{"type": "text", "text": "{{label}}", "size": 28, "font": "$heading", "color": "$on-accent"}],
+          "fill": "$accent", "radius": 10, "pad": [20, 14], "width": "fit"
+        },
+        {
+          "type": "text", "text": "{{title}}", "size": 84, "font": "$heading", "color": "$paper", "fit": true,
+          "line_height": 0.95, "space": 40
+        }
+      ]
+    },
+    { "id": "rule", "type": "rect", "box": [70, 445, 1060, 2], "color": "$paper@50" },
+    {
+      "id": "facts", "type": "stack", "box": [70, 480, 1060, 100], "direction": "across",
+      "items": [
+        {
+          "type": "stack",
+          "items": [
+            { "type": "text", "text": "{{speaker}}", "size": 36, "font": "$heading", "color": "$paper" },
+            { "type": "text", "text": "{{role}}", "size": 28, "font": "$body", "color": "$paper@CC" }
+          ],
+          "gap": 20
+        },
+        {
+          "type": "stack",
+          "items": [
+            { "type": "text", "text": "{{date}}", "size": 36, "font": "$heading", "color": "$paper" },
+            { "type": "text", "text": "{{place}}", "size": 28, "font": "$body", "color": "$paper@CC" }
+          ],
+          "gap": 20
+        }
+      ],
+      "align": "spread", "gap": 40
+    }
+  ],
+  "versions": {
+    "square": {
+      "size": [1080, 1080],
+      "elements": {
+        "tile": { "box": [80, 80, 300, 300] }, "icon": { "box": [145, 145, 170, 170] },
+        "photo": { "box": [80, 80, 300, 300] },
+        "words": {
+          "box": [80, 430, 920, 380],
+          "items": [
+            {
+              "type": "stack",
+              "items": [{"type": "text", "text": "{{label}}", "size": 34, "font": "$heading", "color": "$on-accent"}],
+              "fill": "$accent", "radius": 12, "pad": [24, 16], "width": "fit"
+            },
+            {
+              "type": "text", "text": "{{title}}", "size": 108, "font": "$heading", "color": "$paper", "fit": true,
+              "line_height": 0.95, "space": 44
+            }
+          ]
+        },
+        "rule": { "box": [80, 850, 920, 3] }, "facts": { "box": [80, 890, 920, 120] }
+      }
+    }
+  }
+}

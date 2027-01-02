@@ -23,6 +23,11 @@ SIZED = ("rect", "icon", "path", "image", "qr", "bars", "lines", "table")
 OWN = ("width", "height", "space")
 MAX_DEPTH = 6
 LEAST = 0.3
+#: How far text with ``fit`` gives way before the rest has to.
+FIT_LEAST = 0.5
+
+#: What text is multiplied by next to the size asked: with ``fit``, and without.
+_Shrink = tuple[float, float]
 
 
 @dataclass
@@ -57,9 +62,10 @@ class Stack:
         if r.items > MAX_ELEMENTS:
             raise el.fail(f"at most {MAX_ELEMENTS} elements in all stacks")
         self.items: list[_Item] = []
-        self._widths: dict[tuple[float, float], list[float]] = {}
-        self._heights: dict[tuple[float, float], float] = {}
-        self._naturals: dict[float, float] = {}
+        self._widths: dict[tuple[float, _Shrink], list[float]] = {}
+        self._heights: dict[tuple[float, _Shrink], float] = {}
+        self._naturals: dict[_Shrink, float] = {}
+        self._sizes: dict[tuple[int, float, float], float] = {}
         for i, given in enumerate(raw):
             sub = _Element(given, f"{el.where} items[{i}]")
             kind = sub.string("type", "")
@@ -110,7 +116,37 @@ class Stack:
 
     # Measuring. ``shrink`` is how large text is, next to what was asked.
 
-    def _natural(self, item: _Item, shrink: float) -> float:
+    def _fits(self) -> bool:
+        """Whether any text in here has ``fit``."""
+        return any(i.stack._fits() if i.stack else i.setting and i.el.flag("fit") for i in self.items)
+
+    def _size(self, item: _Item, shrink: _Shrink, width: float | None = None) -> float:
+        """The size of a text. With ``fit`` it also keeps to ``width`` on its own."""
+        size = item.el.number("size", low=1)
+        if not item.el.flag("fit"):
+            return size * shrink[1]
+        size *= shrink[0]
+        if width is None:
+            return size
+        key = (id(item), size, width)
+        if key not in self._sizes:
+            least = size * LEAST
+            while size > least and not self._fits_across(item, size, width):
+                size *= 0.98
+            self._sizes[key] = size
+        return self._sizes[key]
+
+    @staticmethod
+    def _fits_across(item: _Item, size: float, width: float) -> bool:
+        assert item.setting
+        if item.setting.longest(size) > width:
+            return False
+        if "lines" not in item.el.raw:
+            return True
+        most = item.el.number("lines", low=1)
+        return item.setting.measure(size, width)[1] <= (most + 0.5) * item.setting.pitch(size)
+
+    def _natural(self, item: _Item, shrink: _Shrink) -> float:
         """The width an item takes if nothing stops it."""
         from .scene import _pill_rows
 
@@ -119,7 +155,7 @@ class Stack:
         if item.stack:
             return item.stack.natural(shrink)
         if item.setting:
-            size = item.el.number("size", low=1) * shrink
+            size = self._size(item, shrink)
             return float(item.setting.measure(size, None)[0])
         if item.kind == "pills":
             size, gap, font, labels = self._pills(item, shrink)
@@ -127,7 +163,7 @@ class Stack:
             return sum(w for _, w, _ in row) + gap * (len(row) - 1)
         return 1.0
 
-    def natural(self, shrink: float) -> float:
+    def natural(self, shrink: _Shrink) -> float:
         if shrink not in self._naturals:
             widths = [self._natural(i, shrink) for i in self.items]
             inner = sum(widths) + self._spaces() if self.across else max(widths)
@@ -137,17 +173,17 @@ class Stack:
     def _spaces(self) -> float:
         return sum(i.space for i in self.items)
 
-    def _pills(self, item: _Item, shrink: float) -> tuple[float, float, str, list[str]]:
+    def _pills(self, item: _Item, shrink: _Shrink) -> tuple[float, float, str, list[str]]:
         labels = item.el.raw["items"]
         good = isinstance(labels, Sequence) and not isinstance(labels, str) and labels
         if not good or not all(isinstance(t, str) and t.strip() for t in labels):
             raise item.el.fail("'items' must be a list of labels")
-        size = item.el.number("size", low=4, high=500) * shrink
+        size = item.el.number("size", low=4, high=500) * shrink[1]
         gap = item.el.number("gap", size * 0.6, low=0)
         self.r.measured(item.el, sum(map(len, labels)), len(labels))
         return size, gap, self.r.font(item.el, "bold"), list(labels)
 
-    def _height(self, item: _Item, width: float, shrink: float) -> float:
+    def _height(self, item: _Item, width: float, shrink: _Shrink) -> float:
         from .scene import _pill_rows
 
         if item.height is not None:
@@ -155,7 +191,7 @@ class Stack:
         if item.stack:
             return item.stack.height(width, shrink)
         if item.setting:
-            size = item.el.number("size", low=1) * shrink
+            size = self._size(item, shrink, width)
             air = sum(item.setting.air(size)) if self._trimmed(item) else 0
             return item.setting.measure(size, width)[1] - air
         if item.kind == "pills":
@@ -168,13 +204,13 @@ class Stack:
     def _trimmed(item: _Item) -> bool:
         return "trim" not in item.el.raw or item.el.flag("trim")
 
-    def widths(self, room: float, shrink: float) -> list[float]:
+    def widths(self, room: float, shrink: _Shrink) -> list[float]:
         """How wide each item gets, if they share ``room``."""
         if (room, shrink) not in self._widths:
             self._widths[room, shrink] = self._share(room, shrink)
         return self._widths[room, shrink]
 
-    def _share(self, room: float, shrink: float) -> list[float]:
+    def _share(self, room: float, shrink: _Shrink) -> list[float]:
         room -= self.pad[0] + self.pad[2]
         if not self.across:
             out = []
@@ -194,7 +230,7 @@ class Stack:
             left -= out[k]
         return out
 
-    def height(self, room: float, shrink: float) -> float:
+    def height(self, room: float, shrink: _Shrink) -> float:
         if (room, shrink) not in self._heights:
             widths = self.widths(room, shrink)
             tall = [self._height(i, w, shrink) for i, w in zip(self.items, widths)]
@@ -202,20 +238,14 @@ class Stack:
             self._heights[room, shrink] = inner + self.pad[1] + self.pad[3]
         return self._heights[room, shrink]
 
-    def fits(self, width: float, height: float | None, shrink: float) -> bool:
+    def fits(self, width: float, height: float | None, shrink: _Shrink) -> bool:
         widths = self.widths(width, shrink)
         inner = width - self.pad[0] - self.pad[2]
         if self.across and sum(widths) + self._spaces() > inner + 1:
             return False
         for item, wide in zip(self.items, widths):
             if item.setting:
-                setting, size = item.setting, item.el.number("size", low=1) * shrink
-                if setting.longest(size) > wide:
-                    return False
-                lines = item.el.number("lines", 1000, low=1)
-                if "lines" in item.el.raw and (
-                    setting.measure(size, wide)[1] > (lines + 0.5) * setting.pitch(size)
-                ):
+                if not self._fits_across(item, self._size(item, shrink, wide), wide):
                     return False
             if item.stack and not item.stack.fits(wide, item.height, shrink):
                 return False
@@ -225,23 +255,30 @@ class Stack:
 
     def draw(self) -> None:
         x, y, w, h = self.el.box()
-        shrink = 1.0
-        while shrink > LEAST and not self.fits(w, h, shrink):
-            shrink -= 0.02
+        # Text with "fit" gives way first, and then everything does.
+        least = FIT_LEAST if self._fits() else 1.0
+        fit = rest = 1.0
+        while rest > LEAST and not self.fits(w, h, (fit, rest)):
+            if fit > least:
+                fit -= 0.02
+            else:
+                rest -= 0.02
+                fit = least * rest
+        shrink = (fit, rest)
         if not self.fits(w, h, shrink):
-            needs = self.height(w, 1)
+            needs = self.height(w, (1, 1))
             self.r.out.warnings.append(
                 f"{self.el.where}: does not fit; its items need {needs:.0f} px of height and "
                 f"the box has {h:.0f}. Enlarge the box, or make items, gaps or words fewer"
             )
-        elif shrink < 0.9:
+        elif rest < 0.9:
             self.r.out.warnings.append(
-                f"{self.el.where}: its text was drawn at {shrink:.0%} of the size asked, to fit; "
+                f"{self.el.where}: its text was drawn at {rest:.0%} of the size asked, to fit; "
                 "enlarge the box or shorten the text"
             )
         self.put((x, y, w, h), shrink)
 
-    def put(self, box: Sequence[float], shrink: float) -> None:
+    def put(self, box: Sequence[float], shrink: _Shrink) -> None:
         x, y, w, h = box
         if "fill" in self.el.raw:
             panel = {"type": "rect", "box": [x, y, w, h], "color": self.el.string("fill")}
@@ -268,14 +305,14 @@ class Stack:
                 at += tall
             self._draw(item, spot, shrink)
 
-    def _draw(self, item: _Item, box: list[float], shrink: float) -> None:
+    def _draw(self, item: _Item, box: list[float], shrink: _Shrink) -> None:
         raw: dict[str, Any] = {k: v for k, v in item.el.raw.items() if k not in OWN}
         if item.stack:
             item.stack.put(box, shrink)
             return
         side = "left" if self.across else self.align
         if item.kind == "text":
-            size = item.el.number("size", low=1) * shrink
+            size = self._size(item, shrink, box[2])
             # Half a pixel over, so that rounding never makes a word wrap or shrink.
             x, y, w, h = box
             raw = {"align": side, "trim": True, **raw, "size": size, "box": [x, y, w + 0.5, h + 0.5]}

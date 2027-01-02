@@ -1,0 +1,35 @@
+{
+  "about": "A number worth celebrating, or a thank-you",
+  "look": {
+    "paper": "#FFF8EC", "ink": "#26214A", "accent": "#E8553D", "muted": "#6B6685", "heading": "archivo-black",
+    "body": "inter"
+  },
+  "fields": {
+    "before": { "about": "Line above the number", "default": "Thank you to our" }, "number": "The number",
+    "what": "What it counts", "from": "Who it is from"
+  },
+  "size": [1080, 1080],
+  "background": "$paper",
+  "elements": [
+    { "type": "star", "center": [540, 540], "radius": 800, "tips": 24, "inner": 0.82, "color": "$accent@22" },
+    { "type": "star", "center": [540, 540], "radius": 630, "tips": 24, "inner": 0.82, "color": "$paper" },
+    {
+      "type": "stack", "box": [90, 210, 900, 620], "align": "center", "valign": "middle",
+      "items": [
+        { "type": "text", "text": "{{before}}", "size": 54, "font": "$body", "color": "$ink" },
+        {
+          "type": "text", "text": "{{number}}", "size": 330, "font": "$heading", "color": "$accent-on-paper",
+          "fit": true, "lines": 1, "space": 70
+        },
+        {
+          "type": "text", "text": "{{what}}", "size": 90, "font": "$heading", "color": "$ink", "fit": true,
+          "lines": 2, "space": 60
+        }
+      ]
+    },
+    {
+      "type": "text", "box": [90, 930, 900, 60], "text": "{{from}}", "size": 42, "font": "$heading", "color": "$ink",
+      "lines": 1, "align": "center"
+    }
+  ]
+}

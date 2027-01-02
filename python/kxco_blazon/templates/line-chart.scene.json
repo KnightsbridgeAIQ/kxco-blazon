@@ -1,0 +1,46 @@
+{
+  "about": "Chart of change over time; put your own labels and values in the scene",
+  "look": {
+    "paper": "#FFFFFF", "ink": "#17202E", "accent": "#C2410C", "muted": "#5B6675", "heading": "inter-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "headline": "What the chart shows, as a sentence",
+    "about": { "about": "What is measured, and in what", "default": "" },
+    "source": { "about": "Source and date", "default": "Sample data" }
+  },
+  "size": [1600, 840],
+  "background": "$paper",
+  "elements": [
+    {
+      "id": "words", "type": "stack", "box": [90, 80, 1420, 190],
+      "items": [
+        {
+          "type": "text", "text": "{{headline}}", "size": 76, "font": "$heading", "color": "$ink", "fit": true,
+          "line_height": 1
+        },
+        { "type": "text", "text": "{{about}}", "size": 36, "font": "$body", "color": "$muted" }
+      ],
+      "gap": 46
+    },
+    {
+      "id": "chart", "type": "lines", "box": [90, 310, 1420, 390],
+      "labels": ["2021", "2022", "2023", "2024", "2025", "2026"],
+      "series": [{"name": "Rate", "values": [0.5, 2.1, 4.8, 4.6, 3.9, 3.2], "color": "$accent"}], "size": 32,
+      "font": "$body", "ink": "$ink", "suffix": "%", "width": 6, "zero": true
+    },
+    {
+      "id": "source", "type": "text", "box": [90, 752, 1420, 44], "text": "{{source}}", "size": 30, "font": "$body",
+      "color": "$muted", "lines": 1
+    }
+  ],
+  "versions": {
+    "square": {
+      "size": [1080, 1080],
+      "elements": {
+        "words": { "box": [80, 90, 920, 250] }, "chart": { "box": [80, 400, 920, 500] },
+        "source": { "box": [80, 970, 920, 44] }
+      }
+    }
+  }
+}

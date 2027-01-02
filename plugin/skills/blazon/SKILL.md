@@ -167,7 +167,8 @@ so nothing collides and a change of wording moves the rest along.
   in one that runs across.
 - `fill`, `radius` and `pad` (one number, or [sides, top and bottom]) put a panel behind. With
   `"width": "fit"` an inner stack is as wide as its contents, which makes a button or a tag.
-- If it is all too tall, every text in it shrinks by the same share, and you are told.
+- If it is all too tall, every text in it shrinks by the same share, and you are told. Text with
+  `"fit": true` gives way first: set it on the headline, and ask for the largest size you want.
 
 Generate long element lists (grids, patterns, charts, illustrations) with a short
 script rather than by hand. For a figure or an animal, define half of it as flat
@@ -222,7 +223,10 @@ and rules. If the project has one, use it: add `--brand <folder>`, and write `$a
 for a colour (`$accent@80` with opacity), `$heading` for a font and `$logo` for an image
 path instead of spelling them out. `python -m kxco_blazon brand <folder>` lists what a kit
 has. Without a kit, `$paper`, `$ink`, `$accent`, `$muted`, `$heading` and `$body` still
-work, with plain values, and elements with path `$logo` are left out.
+work, with plain values. Any kit also has `$on-accent`, for text on the accent colour, and
+`$accent-on-paper` and `$accent-on-ink`, for large text in the accent colour on those two: they stay readable whatever the
+colours are. Without a kit, elements with path `$logo` are left out. A scene can set those
+values itself: `"look": { "accent": "#B8502E", "heading": "fraunces-bold" }` beside `elements`.
 
 ```json
 {
@@ -243,11 +247,20 @@ that is unsigned or altered.
 
 ## Templates
 
-`python -m kxco_blazon new` lists ready-made designs (certificate, sealed
-certificate, quote, announcement, news cover) and their fields. `new <name> x.scene.json` copies one to edit. Draw it with
-`--set name="..."` for each field. To make a template, put `{{name}}` in any text and list
-it under a top-level `"fields": { "name": "what goes there" }`. A field with
-`{ "about": "...", "default": "..." }` may be left out.
+Look here before you lay out a picture yourself: `python -m kxco_blazon new` lists thirty
+ready-made designs, among them event, sale, menu, price list, job, product, talk, report,
+invitation, steps, comparison, charts and a carousel. `new <name>` shows what one asks for, and
+`new <name> x.scene.json` copies it. Draw it with `--set name="..."` for each field, leave
+out the optional ones you have nothing for, and never fill them with made-up facts.
+
+The copy is yours to edit: change `look`, the icon, the words or the layout so that it suits the
+subject and two pictures do not look the same. Each template has a `look`, the colours and fonts
+that `$accent`, `$heading` and the rest stand for. A brand kit takes its place.
+
+To make a template, put `{{name}}` in any text and list it under a top-level
+`"fields": { "name": "what goes there" }`. A field with `{ "about": "...", "default": "..." }`
+may be left out. With an empty default it is optional: the text, picture or icon that it
+would have filled is left out, along with the tick or number beside it in a row.
 
 ## Several sizes from one design
 

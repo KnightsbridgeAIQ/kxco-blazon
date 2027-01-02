@@ -1,0 +1,80 @@
+{
+  "about": "Notice for a door, wall or counter, A4",
+  "look": {
+    "paper": "#FFFFFF", "ink": "#111827", "accent": "#B45309", "muted": "#4B5563", "heading": "archivo-black",
+    "body": "inter"
+  },
+  "fields": {
+    "headline": "What people must know", "detail": { "about": "One or two sentences", "default": "" },
+    "when_1": { "about": "Day or date", "default": "" },
+    "what_1": { "about": "Hours, or what happens", "default": "" },
+    "when_2": { "about": "Day or date", "default": "" },
+    "what_2": { "about": "Hours, or what happens", "default": "" },
+    "when_3": { "about": "Day or date", "default": "" },
+    "what_3": { "about": "Hours, or what happens", "default": "" },
+    "when_4": { "about": "Day or date", "default": "" },
+    "what_4": { "about": "Hours, or what happens", "default": "" },
+    "contact": { "about": "Whom to ask", "default": "" }, "icon": { "about": "Icon", "default": "info" }
+  },
+  "size": [1240, 1754],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [0, 0, 1240, 520], "color": "$accent" },
+    { "type": "icon", "name": "{{icon}}", "box": [480, 120, 280, 280], "color": "$on-accent", "style": "bold" },
+    {
+      "type": "stack", "box": [110, 600, 1020, 900], "align": "center", "valign": "middle",
+      "items": [
+        {
+          "type": "text", "text": "{{headline}}", "size": 150, "font": "$heading", "color": "$ink", "fit": true,
+          "line_height": 0.94, "balance": true
+        },
+        {
+          "type": "text", "text": "{{detail}}", "size": 54, "font": "$body", "color": "$muted", "line_height": 1.15,
+          "balance": true, "space": 76
+        },
+        {
+          "type": "stack",
+          "items": [
+            {
+              "type": "stack", "direction": "across",
+              "items": [
+                { "type": "text", "text": "{{when_1}}", "size": 50, "font": "$body", "color": "$ink" },
+                { "type": "text", "text": "{{what_1}}", "size": 50, "font": "$heading", "color": "$ink" }
+              ],
+              "align": "spread", "gap": 40
+            },
+            {
+              "type": "stack", "direction": "across",
+              "items": [
+                { "type": "text", "text": "{{when_2}}", "size": 50, "font": "$body", "color": "$ink" },
+                { "type": "text", "text": "{{what_2}}", "size": 50, "font": "$heading", "color": "$ink" }
+              ],
+              "align": "spread", "gap": 40
+            },
+            {
+              "type": "stack", "direction": "across",
+              "items": [
+                { "type": "text", "text": "{{when_3}}", "size": 50, "font": "$body", "color": "$ink" },
+                { "type": "text", "text": "{{what_3}}", "size": 50, "font": "$heading", "color": "$ink" }
+              ],
+              "align": "spread", "gap": 40
+            },
+            {
+              "type": "stack", "direction": "across",
+              "items": [
+                { "type": "text", "text": "{{when_4}}", "size": 50, "font": "$body", "color": "$ink" },
+                { "type": "text", "text": "{{what_4}}", "size": 50, "font": "$heading", "color": "$ink" }
+              ],
+              "align": "spread", "gap": 40
+            }
+          ],
+          "gap": 46, "space": 90
+        }
+      ]
+    },
+    {
+      "type": "text", "box": [110, 1600, 1020, 60], "text": "{{contact}}", "size": 40, "font": "$body",
+      "color": "$muted", "lines": 1, "align": "center"
+    }
+  ]
+}

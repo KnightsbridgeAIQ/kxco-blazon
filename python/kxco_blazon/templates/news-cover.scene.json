@@ -1,4 +1,9 @@
 {
+  "about": "Article cover on a photo",
+  "look": {
+    "paper": "#FFFFFF", "ink": "#0E141D", "accent": "#F2B33D", "muted": "#5A6270", "heading": "archivo-black",
+    "body": "inter"
+  },
   "fields": { "photo": "Picture file, next to the scene", "section": "Section or topic", "headline": "Headline", "credit": "Photo credit" },
   "size": [1600, 840],
   "background": "$ink",

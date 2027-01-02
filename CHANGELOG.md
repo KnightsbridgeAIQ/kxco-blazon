@@ -13,16 +13,28 @@
   `lines` limits how many there are, `balance` evens out the lines, and `trim` places text by its letters.
 - `stack` element: items placed one after another, down or across, with even gaps, and inside
   each other for rows, buttons and cards. Positions no longer have to be worked out.
+- Twenty-five more templates, thirty in all: event, invitation, party, opening, menu, price list,
+  product, sale, job, report, book, podcast, talk, thumbnail, steps, comparison, two charts,
+  listing, banner, business card, milestone, appeal, carousel and notice.
+- `look` gives a scene or template its own colours and fonts, until a brand kit takes over.
+- Optional fields: what an empty field would have filled is left out of the picture.
 - `rotate` for text, shapes, icons and pictures; `focus` and `duotone` for photographs.
 
 ### Changed
 
+- `new` lists one line for each template; `new <name>` shows its fields.
+- The certificate, quote and news cover templates have looks of their own, and the certificates
+  larger text.
 - Without a brand kit, `$heading` and `$body` are now Inter instead of DejaVu Sans.
 - Text positions are now reported from the top of the capitals to the last baseline. Empty
   space around letters no longer counts as an overlap or as running off the edge.
 - Large pictures with rounded corners or `opacity` need about a third of the memory.
 - Text in a font file is measured up to a hundred times faster where the disk is slow, and
   measuring counts towards the limit on drawing work.
+
+### Fixed
+
+- Text in a few fonts could wrap in a box that was exactly wide enough for it.
 
 ## 0.3.0 - 2027-01-01
 

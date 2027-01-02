@@ -1,0 +1,55 @@
+{
+  "about": "Birthday or children's party invitation",
+  "look": {
+    "paper": "#FFFFFF", "ink": "#3B2A8C", "accent": "#FFC93C", "muted": "#5E5A78", "heading": "nunito-black",
+    "body": "nunito"
+  },
+  "fields": {
+    "label": { "about": "Short line at the top", "default": "You're invited!" },
+    "headline": "The news, such as Leo is turning 6", "detail": { "about": "Theme or other detail", "default": "" },
+    "date": "Day and time", "place": "Where", "reply": { "about": "How to reply", "default": "" },
+    "icon": { "about": "Icon", "default": "balloon" }
+  },
+  "size": [1080, 1350],
+  "background": "$ink",
+  "elements": [
+    { "type": "circle", "center": [86, 95], "radius": 20, "color": "$paper" },
+    { "type": "star", "center": [259, 47], "radius": 34, "color": "$accent", "rotate": 23 },
+    { "type": "rect", "box": [460, 72, 52, 18], "color": "$paper@90", "radius": 9, "rotate": 7 },
+    { "type": "circle", "center": [734, 40], "radius": 20, "color": "$paper" },
+    { "type": "star", "center": [972, 108], "radius": 34, "color": "$accent", "rotate": 32 },
+    { "type": "rect", "box": [17, 396, 52, 18], "color": "$paper@90", "radius": 9, "rotate": -20 },
+    { "type": "circle", "center": [1031, 446], "radius": 20, "color": "$paper" },
+    { "type": "star", "center": [54, 837], "radius": 34, "color": "$accent", "rotate": 41 },
+    { "type": "rect", "box": [1000, 801, 52, 18], "color": "$paper@90", "radius": 9, "rotate": -47 },
+    { "type": "circle", "center": [76, 1256], "radius": 20, "color": "$paper" },
+    { "type": "rect", "box": [298, 1294, 52, 18], "color": "$paper@90", "radius": 9, "rotate": 35 },
+    { "type": "star", "center": [605, 1289], "radius": 34, "color": "$accent", "rotate": 13 },
+    { "type": "circle", "center": [832, 1310], "radius": 20, "color": "$paper" },
+    { "type": "rect", "box": [978, 1233, 52, 18], "color": "$paper@90", "radius": 9, "rotate": 8 },
+    {
+      "type": "stack", "box": [120, 130, 840, 740], "align": "center", "valign": "middle", "gap": 36,
+      "items": [
+        { "type": "icon", "name": "{{icon}}", "width": 260, "height": 260, "color": "$accent-on-ink" },
+        {
+          "type": "text", "text": "{{label}}", "size": 56, "font": "$heading", "color": "$accent-on-ink", "space": 44
+        },
+        {
+          "type": "text", "text": "{{headline}}", "size": 170, "font": "$heading", "color": "$paper", "fit": true,
+          "line_height": 0.82, "balance": true
+        },
+        { "type": "text", "text": "{{detail}}", "size": 50, "font": "$body", "color": "$paper", "space": 64 }
+      ]
+    },
+    {
+      "type": "stack", "box": [120, 920, 840, 290], "align": "center", "valign": "middle", "fill": "$paper",
+      "radius": 60, "pad": [50, 36],
+      "items": [
+        { "type": "text", "text": "{{date}}", "size": 56, "font": "$heading", "color": "$ink" },
+        { "type": "text", "text": "{{place}}", "size": 46, "font": "$body", "color": "$ink" },
+        { "type": "text", "text": "{{reply}}", "size": 36, "font": "$body", "color": "$muted" }
+      ],
+      "gap": 28
+    }
+  ]
+}

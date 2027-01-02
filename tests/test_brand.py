@@ -141,6 +141,8 @@ def test_signed_kits(tmp_path: Path) -> None:
 
 # Templates
 
+#: What the other templates are filled in with.
+VALUES = json.loads((Path(__file__).parent / "templates.json").read_text("utf-8"))
 LONG = {
     "title": "Certificate of completion",
     "name": "Alexandra Papadopoulou",
@@ -160,17 +162,121 @@ LONG = {
     "check": "https://example.com/check/{id}",
 }
 
+LONG_COVER = {k: LONG[k] for k in ("section", "headline", "credit")}
+
 
 @pytest.mark.parametrize("name", template.included())
 def test_included_templates_draw_cleanly(tmp_path: Path, name: str) -> None:
     AIImage.gradient(800, 420, (255, 255, 255), (230, 220, 200)).save(tmp_path / "photo.png")
     scene = template.load(name)
-    filled = template.fill(scene, {k: LONG[k] for k in template.fields(scene)})
-    kit = Brand.load(write(tmp_path / "kit"))
+    values = VALUES.get(name, LONG)
+    filled = template.fill(scene, {k: values[k] for k in template.fields(scene) if k in values})
+    kits: list[Brand | None] = [None]
+    for accent in ("#AA0000", "#FFD400"):
+        colors = {"paper": "#FFFFFF", "ink": "#101010", "accent": accent, "muted": "#505050"}
+        kits.append(Brand.load(write(tmp_path / accent[1:], colors=colors)))
     for size, version in template.versions(filled).items():
-        for brand in (None, kit):
+        for brand in kits:
             out = render(version, base=tmp_path, brand=brand, seal_id="0123456789abcdef")
             assert out.warnings == [], size
+
+
+@pytest.mark.parametrize("name", template.included())
+def test_templates_do_without_their_optional_fields(tmp_path: Path, name: str) -> None:
+    AIImage.new(800, 420, (230, 220, 200)).save(tmp_path / "photo.png")
+    scene = template.load(name)
+    asked = template.fields(scene)
+    values = VALUES.get(name, LONG)
+    filled = template.fill(scene, {k: values[k] for k, v in asked.items() if "default" not in v})
+    for size, version in template.versions(filled).items():
+        assert render(version, base=tmp_path, seal_id="0123456789abcdef").warnings == [], size
+
+
+@pytest.mark.parametrize("name", [n for n in template.included() if "photo" in template.load(n)["fields"]])
+def test_templates_with_a_photo(tmp_path: Path, name: str) -> None:
+    AIImage.new(800, 420, (20, 90, 20)).save(tmp_path / "photo.png")
+    filled = template.fill(template.load(name), {**VALUES.get(name, LONG_COVER), "photo": "photo.png"})
+    for size, version in template.versions(filled).items():
+        out = render(version, base=tmp_path)
+        assert out.warnings == [], size
+        assert (out.image.to_numpy() == (20, 90, 20)).all(axis=2).mean() > 0.02
+
+
+def test_accents_stay_readable(tmp_path: Path) -> None:
+    for accent, on, on_ink, on_paper in (
+        ("#AA0000", "#FFFFFF", "#FFFFFF", "#AA0000"),
+        ("#FFD400", "#101010", "#FFD400", "#101010"),
+    ):
+        colors = {"paper": "#FFFFFF", "ink": "#101010", "accent": accent}
+        names = ("on-accent", "accent-on-ink", "accent-on-paper")
+        boxes = [{"type": "rect", "box": [100 * i, 0, 100, 300], "color": f"${n}"} for i, n in enumerate(names)]
+        kit = Brand.load(write(tmp_path, colors=colors, rules={"colors": True}))
+        row = render(scene(*boxes), brand=kit).image.to_numpy()[150]
+        assert ["#%02X%02X%02X" % tuple(row[100 * i + 50]) for i in range(3)] == [on, on_ink, on_paper]
+        own = Brand.load(write(tmp_path, colors={**colors, "on-accent": "#123456"}))
+        assert tuple(render(scene(*boxes), brand=own).image.to_numpy()[150, 50]) == (18, 52, 86)
+
+
+def test_every_template_says_what_it_is_for() -> None:
+    lines = template.listing()
+    assert len(lines) == len(template.included()) >= 30
+    assert all(line.split("): ")[1] for line in lines)
+    assert "event (1200x1600; also story): Poster" in "\n".join(lines)
+
+
+def test_a_look_gives_way_to_a_kit(tmp_path: Path) -> None:
+    look = {"accent": "#00AA00", "heading": "anton"}
+    box = {"type": "rect", "box": [0, 0, 400, 300], "color": "$accent"}
+    spec = {**scene(box, {**TEXT, "font": "$heading"}), "look": look}
+    assert tuple(render(spec).image.to_numpy()[290, 10]) == (0, 170, 0)
+    plain = render({**spec, "look": {"accent": "#00AA00"}})
+    assert (render(spec).image.to_numpy() != plain.image.to_numpy()).any()
+    kit = Brand.load(write(tmp_path))
+    assert tuple(render(spec, brand=kit).image.to_numpy()[290, 10]) == (170, 0, 0)
+    for bad, why in (
+        ({"acent": "#00AA00"}, "no 'acent'"),
+        ({"accent": "green"}, "must be a colour"),
+        ({"heading": "$body"}, "must name a font"),
+        ({"accent": 5}, "must be an object"),
+        ([], "must be an object"),
+    ):
+        for brand in (None, kit):
+            with pytest.raises(SceneError, match=why):
+                render({**spec, "look": bad}, brand=brand)
+
+
+def test_empty_fields_take_their_elements_with_them() -> None:
+    def word(text: str) -> dict[str, Any]:
+        return {"type": "text", "text": text}
+
+    def row(*items: dict[str, Any], **more: Any) -> dict[str, Any]:
+        return {"type": "stack", "direction": "across", "items": list(items), **more}
+
+    def left(*elements: dict[str, Any], **more: Any) -> dict[str, Any]:
+        spec = {"fields": {"a": {"default": ""}, "b": {"default": "B"}}, "elements": list(elements)}
+        return template.fill({**spec, **more}, {})
+
+    tick, rule = {"type": "icon", "name": "check"}, {"type": "rect", "height": 2}
+    down = {"type": "stack", "items": [rule, word("{{a}}")]}
+    assert left(word("{{a}}"), word("x{{a}}"), word(""))["elements"] == [word("x"), word("")]
+    assert left({"type": "image", "path": "{{a}}"}, {"type": "icon", "name": "{{a}}"})["elements"] == []
+    # A tick, a number or a rule goes too, but not what stands by itself.
+    assert left(row(tick, word("{{a}}")), row(word("5"), word("{{a}}")), down)["elements"] == []
+    assert left(row(tick, word("{{b}}"), word("{{a}}")))["elements"] == [row(tick, word("B"))]
+    assert left({"type": "stack", "items": [word("Hours"), word("{{a}}")]})["elements"] == [
+        {"type": "stack", "items": [word("Hours")]}
+    ]
+    assert left(row(tick, tick))["elements"] == [row(tick, tick)]
+    pills = {"type": "pills", "items": ["{{a}}", "{{b}}"]}
+    assert left(pills, {**pills, "items": ["{{a}}"]})["elements"] == [{**pills, "items": ["B"]}]
+    # Versions no longer mention what is gone, and lose what is empty only in them.
+    out = left(
+        {**word("{{a}}"), "id": "one"},
+        {**word("{{b}}"), "id": "two"},
+        versions={"wide": {"elements": {"one": {"size": 9}, "two": {"text": "{{a}}"}}}},
+    )
+    assert out["versions"]["wide"]["elements"] == {"two": None}
+    assert template.versions(out)["wide"]["elements"] == []
 
 
 def test_filling_in() -> None:

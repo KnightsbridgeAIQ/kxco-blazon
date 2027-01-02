@@ -1,4 +1,5 @@
 {
+  "about": "News in a few words, in three sizes",
   "fields": {
     "label": { "about": "Short label above the headline", "default": "Announcement" },
     "headline": "The news in a few words",
@@ -9,7 +10,7 @@
   "background": "$paper",
   "elements": [
     { "id": "bar", "type": "rect", "box": [0, 0, 24, 627], "color": "$accent" },
-    { "id": "label", "type": "text", "text": "{{label}}", "box": [90, 72, 700, 44], "size": 30, "font": "$heading", "color": "$accent" },
+    { "id": "label", "type": "text", "text": "{{label}}", "box": [90, 72, 700, 44], "size": 30, "font": "$heading", "color": "$accent-on-paper" },
     { "id": "logo", "type": "image", "path": "$logo", "box": [930, 60, 190, 76] },
     { "id": "headline", "type": "text", "text": "{{headline}}", "box": [90, 160, 1030, 230], "size": 92, "font": "$heading", "color": "$ink", "valign": "middle" },
     { "id": "detail", "type": "text", "text": "{{detail}}", "box": [90, 418, 1030, 90], "size": 34, "font": "$body", "color": "$ink" },

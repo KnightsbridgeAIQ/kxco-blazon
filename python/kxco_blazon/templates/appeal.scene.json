@@ -1,0 +1,41 @@
+{
+  "about": "Call for volunteers, donations or signatures",
+  "look": {
+    "paper": "#FFF9F2", "ink": "#1D2B53", "accent": "#D93A49", "muted": "#5D6785", "heading": "nunito-black",
+    "body": "nunito"
+  },
+  "fields": {
+    "name": "Organisation", "headline": "What is needed; put ** around the key words",
+    "detail": { "about": "When, where or why", "default": "" }, "action": "Web address or what to do",
+    "icon": { "about": "Icon", "default": "hand-heart" }
+  },
+  "size": [1080, 1080],
+  "background": "$paper",
+  "elements": [
+    { "type": "circle", "center": [920, 170], "radius": 330, "color": "$accent@20" },
+    { "type": "icon", "name": "{{icon}}", "box": [770, 80, 220, 220], "color": "$accent-on-paper" },
+    {
+      "type": "text", "box": [80, 110, 560, 120], "text": "{{name}}", "size": 42, "font": "$heading",
+      "color": "$accent-on-paper"
+    },
+    {
+      "type": "stack", "box": [80, 330, 920, 510], "valign": "middle",
+      "items": [
+        {
+          "type": "text", "text": "{{headline}}", "size": 160, "font": "$heading", "color": "$ink", "fit": true,
+          "line_height": 0.84, "mark": { "color": "$accent-on-paper" }
+        },
+        {
+          "type": "text", "text": "{{detail}}", "size": 50, "font": "$body", "color": "$muted", "line_height": 1.05,
+          "space": 64
+        }
+      ],
+      "gap": 44
+    },
+    {
+      "type": "stack", "box": [80, 900, 920, 104], "fill": "$ink", "radius": 52, "pad": [40, 10], "align": "center",
+      "valign": "middle",
+      "items": [{"type": "text", "text": "{{action}}", "size": 44, "font": "$heading", "color": "$paper", "lines": 1}]
+    }
+  ]
+}

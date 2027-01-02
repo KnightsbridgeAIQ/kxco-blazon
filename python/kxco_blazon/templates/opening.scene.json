@@ -1,0 +1,39 @@
+{
+  "about": "A shop, café or studio opens",
+  "look": {
+    "paper": "#FBF3E7", "ink": "#3A2116", "accent": "#B8502E", "muted": "#7A6355", "heading": "fraunces-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "name": "Name of the place", "headline": { "about": "Headline", "default": "We're opening" },
+    "date": "Date and time", "place": "Address", "offer": { "about": "Opening offer", "default": "" },
+    "icon": { "about": "Icon of what it sells", "default": "storefront" }
+  },
+  "size": [1080, 1350],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [300, 90, 480, 760], "color": "$accent", "radius": 240 },
+    { "type": "rect", "box": [-10, 560, 1100, 800], "color": "$paper" },
+    { "type": "circle", "center": [540, 330], "radius": 170, "color": "$paper@26" },
+    { "type": "icon", "name": "{{icon}}", "box": [410, 200, 260, 260], "color": "$on-accent" },
+    {
+      "type": "stack", "box": [90, 620, 900, 650], "align": "center", "valign": "middle",
+      "items": [
+        { "type": "text", "text": "{{name}}", "size": 42, "font": "$heading", "color": "$accent-on-paper" },
+        {
+          "type": "text", "text": "{{headline}}", "size": 140, "font": "$heading", "color": "$ink", "fit": true,
+          "line_height": 0.86, "balance": true, "space": 44
+        },
+        { "type": "text", "text": "{{date}}", "size": 50, "font": "$body", "color": "$ink", "space": 80 },
+        { "type": "text", "text": "{{place}}", "size": 42, "font": "$body", "color": "$muted", "space": 26 },
+        {
+          "type": "stack",
+          "items": [
+            { "type": "text", "text": "{{offer}}", "size": 38, "font": "$heading", "color": "$on-accent", "lines": 1 }
+          ],
+          "fill": "$accent", "radius": 40, "pad": [49, 26], "width": "fit", "space": 60
+        }
+      ]
+    }
+  ]
+}

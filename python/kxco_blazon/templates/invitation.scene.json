@@ -1,0 +1,46 @@
+{
+  "about": "Formal invitation: wedding, dinner, anniversary",
+  "look": {
+    "paper": "#FBF7EF", "ink": "#2E2A26", "accent": "#A27B3F", "muted": "#6E655B", "heading": "cormorant-bold",
+    "body": "cormorant"
+  },
+  "fields": {
+    "intro": { "about": "Line above the names", "default": "Together with their families" },
+    "first": "First name or line", "joiner": { "about": "Word between two names, such as and", "default": "" },
+    "second": { "about": "Second name", "default": "" },
+    "request": { "about": "What they are invited to", "default": "invite you to celebrate their marriage" },
+    "date": "Date, written out", "time": "Time", "place": "Where",
+    "reply": { "about": "How to reply", "default": "" }
+  },
+  "size": [1000, 1400],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [40, 40, 920, 1320], "color": "#00000000", "stroke": "$accent", "stroke_width": 3 },
+    { "type": "rect", "box": [56, 56, 888, 1288], "color": "#00000000", "stroke": "$accent", "stroke_width": 1 },
+    {
+      "type": "stack", "box": [120, 110, 760, 1180], "align": "center", "valign": "middle", "gap": 40,
+      "items": [
+        { "type": "icon", "name": "flower-lotus", "width": 110, "height": 110, "color": "$accent" },
+        { "type": "text", "text": "{{intro}}", "size": 42, "font": "$body", "color": "$muted", "space": 50 },
+        {
+          "type": "text", "text": "{{first}}", "size": 120, "font": "$heading", "color": "$ink", "fit": true,
+          "lines": 1, "space": 70
+        },
+        { "type": "text", "text": "{{joiner}}", "size": 64, "font": "$body", "color": "$accent-on-paper" },
+        {
+          "type": "text", "text": "{{second}}", "size": 120, "font": "$heading", "color": "$ink", "fit": true,
+          "lines": 1
+        },
+        {
+          "type": "text", "text": "{{request}}", "size": 42, "font": "$body", "color": "$muted", "space": 70,
+          "balance": true
+        },
+        { "type": "rect", "height": 2, "width": 160, "color": "$accent", "space": 50 },
+        { "type": "text", "text": "{{date}}", "size": 50, "font": "$body", "color": "$ink", "space": 50 },
+        { "type": "text", "text": "{{time}}", "size": 50, "font": "$body", "color": "$ink", "space": 26 },
+        { "type": "text", "text": "{{place}}", "size": 50, "font": "$body", "color": "$ink", "space": 26 },
+        { "type": "text", "text": "{{reply}}", "size": 36, "font": "$body", "color": "$muted", "space": 60 }
+      ]
+    }
+  ]
+}

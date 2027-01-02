@@ -1,0 +1,59 @@
+{
+  "about": "Business card, 85 x 49 mm in print",
+  "look": {
+    "paper": "#FFFFFF", "ink": "#1E2B24", "accent": "#4C7A5A", "muted": "#66716B", "heading": "fraunces-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "name": "Name", "role": "Job or trade", "company": { "about": "Organisation", "default": "" },
+    "phone": { "about": "Telephone", "default": "" }, "email": { "about": "Email", "default": "" },
+    "web": { "about": "Web address", "default": "" },
+    "icon": { "about": "Symbol, if there is no logo", "default": "" }
+  },
+  "size": [1050, 600],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [0, 0, 24, 600], "color": "$accent" },
+    { "type": "image", "path": "$logo", "box": [780, 80, 190, 110] },
+    { "type": "icon", "name": "{{icon}}", "box": [860, 76, 110, 110], "color": "$accent-on-paper" },
+    {
+      "type": "stack", "box": [90, 84, 660, 230],
+      "items": [
+        { "type": "text", "text": "{{name}}", "size": 72, "font": "$heading", "color": "$ink", "fit": true },
+        { "type": "text", "text": "{{role}}", "size": 36, "font": "$body", "color": "$accent-on-paper" },
+        { "type": "text", "text": "{{company}}", "size": 32, "font": "$body", "color": "$muted" }
+      ],
+      "gap": 28
+    },
+    {
+      "type": "stack", "box": [90, 340, 870, 180], "valign": "bottom",
+      "items": [
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "icon", "name": "phone", "width": 34, "height": 34, "color": "$accent" },
+            { "type": "text", "text": "{{phone}}", "size": 32, "font": "$body", "color": "$ink" }
+          ],
+          "gap": 20, "valign": "middle"
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "icon", "name": "envelope-simple", "width": 34, "height": 34, "color": "$accent" },
+            { "type": "text", "text": "{{email}}", "size": 32, "font": "$body", "color": "$ink" }
+          ],
+          "gap": 20, "valign": "middle"
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "icon", "name": "globe-simple", "width": 34, "height": 34, "color": "$accent" },
+            { "type": "text", "text": "{{web}}", "size": 32, "font": "$body", "color": "$ink" }
+          ],
+          "gap": 20, "valign": "middle"
+        }
+      ],
+      "gap": 26
+    }
+  ]
+}

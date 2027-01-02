@@ -422,8 +422,14 @@ impl<'a> Setter<'a> {
             let letters = begin + word.trim_end().len();
             let width = self.run_width(p, begin..letters)?;
             if begin > start && used + width > limit {
-                lines.push(start..begin);
-                (start, used) = (begin, 0.0);
+                // Some fonts set words closer together than their widths add up to.
+                let whole = self.run_width(p, start..letters)?;
+                if whole > limit {
+                    lines.push(start..begin);
+                    (start, used) = (begin, 0.0);
+                } else {
+                    used = whole - width;
+                }
             }
             if used + width > limit {
                 let mut steps = Vec::new();

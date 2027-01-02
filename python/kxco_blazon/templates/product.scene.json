@@ -1,0 +1,54 @@
+{
+  "about": "Product launch or feature, with a photo or an icon",
+  "look": {
+    "paper": "#F5F7FA", "ink": "#0F1B2D", "accent": "#2457E6", "muted": "#56627A", "heading": "space-grotesk-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "name": "Product", "headline": "What it does for people",
+    "detail": { "about": "One sentence more", "default": "" },
+    "action": { "about": "Date, price or web address", "default": "" },
+    "photo": { "about": "Picture file next to the scene", "default": "" },
+    "icon": { "about": "Icon, if there is no photo", "default": "sparkle" }
+  },
+  "size": [1200, 627],
+  "background": "$paper",
+  "elements": [
+    { "id": "panel", "type": "rect", "box": [700, 0, 500, 627], "color": "$accent" },
+    { "type": "circle", "center": [950, 313], "radius": 190, "color": "$paper@20", "id": "disc" },
+    { "id": "icon", "type": "icon", "name": "{{icon}}", "box": [830, 193, 240, 240], "color": "$on-accent" },
+    { "id": "photo", "type": "image", "path": "{{photo}}", "box": [700, 0, 500, 627], "fit": "cover" },
+    {
+      "id": "words", "type": "stack", "box": [70, 60, 570, 507], "valign": "middle",
+      "items": [
+        { "type": "text", "text": "{{name}}", "size": 34, "font": "$heading", "color": "$accent-on-paper" },
+        {
+          "type": "text", "text": "{{headline}}", "size": 72, "font": "$heading", "color": "$ink", "fit": true,
+          "line_height": 0.95
+        },
+        {
+          "type": "text", "text": "{{detail}}", "size": 32, "font": "$body", "color": "$muted", "line_height": 1.1,
+          "space": 44
+        },
+        {
+          "type": "stack",
+          "items": [
+            { "type": "text", "text": "{{action}}", "size": 28, "font": "$heading", "color": "$paper", "lines": 1 }
+          ],
+          "fill": "$ink", "radius": 29, "pad": [36, 19], "width": "fit", "space": 50
+        }
+      ],
+      "gap": 34
+    }
+  ],
+  "versions": {
+    "square": {
+      "size": [1080, 1080],
+      "elements": {
+        "panel": { "box": [0, 0, 1080, 520] }, "photo": { "box": [0, 0, 1080, 520] },
+        "disc": { "center": [540, 260], "radius": 190 }, "icon": { "box": [420, 140, 240, 240] },
+        "words": { "box": [80, 580, 920, 430] }
+      }
+    }
+  }
+}

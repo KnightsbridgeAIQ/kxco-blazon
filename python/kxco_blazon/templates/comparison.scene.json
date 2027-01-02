@@ -1,0 +1,132 @@
+{
+  "about": "Two plans or choices side by side",
+  "look": {
+    "paper": "#F4F5FA", "ink": "#1B1F3B", "accent": "#4338CA", "muted": "#5C6079", "heading": "inter-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "headline": "What is being compared", "left": "Name of the first", "left_price": "Its price or main figure",
+    "left_unit": { "about": "What the figure is per", "default": "" }, "left_1": "What it has",
+    "left_2": { "about": "More", "default": "" }, "left_3": { "about": "More", "default": "" },
+    "left_4": { "about": "More", "default": "" }, "right": "Name of the second, which stands out",
+    "right_price": "Its price or main figure", "right_unit": { "about": "What the figure is per", "default": "" },
+    "right_1": "What it has", "right_2": { "about": "More", "default": "" },
+    "right_3": { "about": "More", "default": "" }, "right_4": { "about": "More", "default": "" },
+    "footer": { "about": "Web address or small print", "default": "" }
+  },
+  "size": [1080, 1350],
+  "background": "$paper",
+  "elements": [
+    {
+      "type": "text", "box": [80, 100, 920, 210], "text": "{{headline}}", "size": 92, "font": "$heading",
+      "color": "$ink", "fit": true, "line_height": 0.98, "trim": true, "balance": true
+    },
+    {
+      "type": "stack", "box": [80, 370, 440, 810], "fill": "$ink@12", "radius": 36, "pad": [46, 56],
+      "items": [
+        { "type": "text", "text": "{{left}}", "size": 46, "font": "$heading", "color": "$accent-on-paper" },
+        {
+          "type": "text", "text": "{{left_price}}", "size": 130, "font": "$heading", "color": "$ink", "fit": true,
+          "lines": 1, "space": 44
+        },
+        { "type": "text", "text": "{{left_unit}}", "size": 34, "font": "$body", "color": "$muted", "space": 28 },
+        { "type": "rect", "height": 3, "color": "$ink@30", "space": 50 },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            {
+              "type": "icon", "name": "check", "width": 44, "height": 44, "color": "$accent-on-paper",
+              "style": "bold"
+            },
+            { "type": "text", "text": "{{left_1}}", "size": 38, "font": "$body", "color": "$ink" }
+          ],
+          "gap": 20, "valign": "middle", "space": 44
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            {
+              "type": "icon", "name": "check", "width": 44, "height": 44, "color": "$accent-on-paper",
+              "style": "bold"
+            },
+            { "type": "text", "text": "{{left_2}}", "size": 38, "font": "$body", "color": "$ink" }
+          ],
+          "gap": 20, "valign": "middle", "space": 44
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            {
+              "type": "icon", "name": "check", "width": 44, "height": 44, "color": "$accent-on-paper",
+              "style": "bold"
+            },
+            { "type": "text", "text": "{{left_3}}", "size": 38, "font": "$body", "color": "$ink" }
+          ],
+          "gap": 20, "valign": "middle", "space": 44
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            {
+              "type": "icon", "name": "check", "width": 44, "height": 44, "color": "$accent-on-paper",
+              "style": "bold"
+            },
+            { "type": "text", "text": "{{left_4}}", "size": 38, "font": "$body", "color": "$ink" }
+          ],
+          "gap": 20, "valign": "middle", "space": 44
+        }
+      ]
+    },
+    {
+      "type": "stack", "box": [560, 370, 440, 810], "fill": "$accent", "radius": 36, "pad": [46, 56],
+      "items": [
+        { "type": "text", "text": "{{right}}", "size": 46, "font": "$heading", "color": "$on-accent" },
+        {
+          "type": "text", "text": "{{right_price}}", "size": 130, "font": "$heading", "color": "$on-accent",
+          "fit": true, "lines": 1, "space": 44
+        },
+        {
+          "type": "text", "text": "{{right_unit}}", "size": 34, "font": "$body", "color": "$on-accent@D0",
+          "space": 28
+        },
+        { "type": "rect", "height": 3, "color": "$paper@60", "space": 50 },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "icon", "name": "check", "width": 44, "height": 44, "color": "$on-accent", "style": "bold" },
+            { "type": "text", "text": "{{right_1}}", "size": 38, "font": "$body", "color": "$on-accent" }
+          ],
+          "gap": 20, "valign": "middle", "space": 44
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "icon", "name": "check", "width": 44, "height": 44, "color": "$on-accent", "style": "bold" },
+            { "type": "text", "text": "{{right_2}}", "size": 38, "font": "$body", "color": "$on-accent" }
+          ],
+          "gap": 20, "valign": "middle", "space": 44
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "icon", "name": "check", "width": 44, "height": 44, "color": "$on-accent", "style": "bold" },
+            { "type": "text", "text": "{{right_3}}", "size": 38, "font": "$body", "color": "$on-accent" }
+          ],
+          "gap": 20, "valign": "middle", "space": 44
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "icon", "name": "check", "width": 44, "height": 44, "color": "$on-accent", "style": "bold" },
+            { "type": "text", "text": "{{right_4}}", "size": 38, "font": "$body", "color": "$on-accent" }
+          ],
+          "gap": 20, "valign": "middle", "space": 44
+        }
+      ]
+    },
+    {
+      "type": "text", "box": [80, 1235, 920, 50], "text": "{{footer}}", "size": 32, "font": "$body",
+      "color": "$muted", "lines": 1
+    }
+  ]
+}

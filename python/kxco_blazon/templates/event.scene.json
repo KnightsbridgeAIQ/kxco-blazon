@@ -1,0 +1,67 @@
+{
+  "about": "Poster for a concert, festival, fair or show",
+  "look": {
+    "paper": "#F6EEDF", "ink": "#101B33", "accent": "#F0A93B", "muted": "#5B6475", "heading": "bebas",
+    "body": "space-grotesk"
+  },
+  "fields": {
+    "label": { "about": "Short line above the title, such as the kind of event", "default": "" },
+    "title": "Name of the event", "detail": { "about": "One line more", "default": "" }, "date": "Date",
+    "time": { "about": "Time", "default": "" }, "place": "Where",
+    "entry": { "about": "Price or entry", "default": "" },
+    "icon": { "about": "Icon in the circle", "default": "music-notes" }
+  },
+  "size": [1200, 1600],
+  "background": "$ink",
+  "elements": [
+    { "type": "circle", "center": [600, 480], "radius": 375, "color": "$accent@50", "blur": 90, "id": "glow" },
+    { "type": "circle", "center": [600, 480], "radius": 300, "color": "$accent", "id": "moon" },
+    { "id": "icon", "type": "icon", "name": "{{icon}}", "box": [435, 315, 330, 330], "color": "$on-accent" },
+    {
+      "id": "words", "type": "stack", "box": [90, 850, 1020, 670], "valign": "bottom",
+      "items": [
+        {
+          "type": "text", "text": "{{label}}", "size": 40, "font": "$body", "color": "$accent-on-ink", "tracking": 4,
+          "lines": 1
+        },
+        {
+          "type": "text", "text": "{{title}}", "size": 300, "font": "$heading", "color": "$paper", "fit": true,
+          "line_height": 0.85, "space": 30
+        },
+        { "type": "text", "text": "{{detail}}", "size": 44, "font": "$body", "color": "$paper", "space": 54 },
+        { "type": "rect", "height": 4, "color": "$accent", "space": 50 },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            {
+              "type": "stack",
+              "items": [
+                { "type": "text", "text": "{{date}}", "size": 48, "font": "$heading", "color": "$paper" },
+                { "type": "text", "text": "{{time}}", "size": 36, "font": "$body", "color": "$paper@CC" }
+              ],
+              "gap": 20
+            },
+            {
+              "type": "stack",
+              "items": [
+                { "type": "text", "text": "{{place}}", "size": 48, "font": "$heading", "color": "$paper" },
+                { "type": "text", "text": "{{entry}}", "size": 36, "font": "$body", "color": "$paper@CC" }
+              ],
+              "gap": 20
+            }
+          ],
+          "gap": 60, "align": "spread", "space": 44
+        }
+      ]
+    }
+  ],
+  "versions": {
+    "story": {
+      "size": [1080, 1920],
+      "elements": {
+        "glow": { "center": [540, 590], "radius": 360 }, "moon": { "center": [540, 590], "radius": 290 },
+        "icon": { "box": [380, 430, 320, 320] }, "words": { "box": [90, 950, 900, 700] }
+      }
+    }
+  }
+}

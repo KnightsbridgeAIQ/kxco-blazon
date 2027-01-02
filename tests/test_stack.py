@@ -212,6 +212,25 @@ def test_a_hostile_stack_is_not_slow() -> None:
     assert time.monotonic() - start < 20
 
 
+def test_text_with_fit_gives_way_before_the_rest() -> None:
+    from kxco_blazon.scene import render
+
+    def sizes(**more: Any) -> tuple[list[str], list[str]]:
+        items = [
+            {"type": "text", "text": "Winter sale", "size": 300, "color": "#000000", **more},
+            {"type": "text", "text": "Ends Sunday", "size": 40, "color": "#000000"},
+        ]
+        el = {"type": "stack", "box": [50, 50, 700, 400], "items": items}
+        out = render({"size": [800, 500], "background": "#FFFFFF", "elements": [el]})
+        return out.layout, out.warnings
+
+    layout, warnings = sizes(fit=True, lines=1)
+    assert warnings == []
+    assert any("Ends Sunday" in line and "40 px" in line for line in layout)
+    layout, warnings = sizes(lines=1)
+    assert "drawn at" in warnings[0]
+
+
 def test_measuring_counts_towards_the_work_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     line = {"type": "text", "text": "Short text", "size": 40, "color": "#000000", "font": "inter"}
     label = {"type": "pills", "items": ["Short"], "size": 20, "color": "#000000", "fill": "#FFFFFF"}

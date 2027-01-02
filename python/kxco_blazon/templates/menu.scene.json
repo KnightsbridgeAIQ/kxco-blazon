@@ -1,0 +1,87 @@
+{
+  "about": "Restaurant menu on A4; give dishes one to a line",
+  "look": {
+    "paper": "#FAF6EC", "ink": "#26332B", "accent": "#9A4B2C", "muted": "#6B6A5C", "heading": "fraunces-bold",
+    "body": "fraunces"
+  },
+  "fields": {
+    "name": "Restaurant", "subtitle": { "about": "Line under the name", "default": "" },
+    "title_1": { "about": "First course", "default": "Starters" }, "dishes_1": "Dishes, one to a line",
+    "title_2": { "about": "Second course", "default": "Mains" }, "dishes_2": "Dishes, one to a line",
+    "title_3": { "about": "Third course", "default": "Desserts" }, "dishes_3": "Dishes, one to a line",
+    "price": { "about": "Price", "default": "" },
+    "note": { "about": "Small print, such as allergies", "default": "" }
+  },
+  "size": [1240, 1754],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [0, 0, 1240, 400], "color": "$ink" },
+    {
+      "type": "stack", "box": [110, 50, 1020, 300], "align": "center", "valign": "middle",
+      "items": [
+        {
+          "type": "text", "text": "{{name}}", "size": 128, "font": "$heading", "color": "$paper", "fit": true,
+          "lines": 1
+        },
+        { "type": "text", "text": "{{subtitle}}", "size": 44, "font": "$body", "color": "$paper@CC" }
+      ],
+      "gap": 60
+    },
+    {
+      "type": "stack", "box": [110, 480, 1020, 930], "align": "center", "valign": "spread",
+      "items": [
+        {
+          "type": "stack",
+          "items": [
+            {
+              "type": "text", "text": "{{title_1}}", "size": 36, "font": "$heading", "color": "$accent-on-paper",
+              "tracking": 3
+            },
+            {
+              "type": "text", "text": "{{dishes_1}}", "size": 46, "font": "$body", "color": "$ink",
+              "line_height": 1.35
+            }
+          ],
+          "gap": 38, "align": "center"
+        },
+        {
+          "type": "stack",
+          "items": [
+            {
+              "type": "text", "text": "{{title_2}}", "size": 36, "font": "$heading", "color": "$accent-on-paper",
+              "tracking": 3
+            },
+            {
+              "type": "text", "text": "{{dishes_2}}", "size": 46, "font": "$body", "color": "$ink",
+              "line_height": 1.35
+            }
+          ],
+          "gap": 38, "align": "center"
+        },
+        {
+          "type": "stack",
+          "items": [
+            {
+              "type": "text", "text": "{{title_3}}", "size": 36, "font": "$heading", "color": "$accent-on-paper",
+              "tracking": 3
+            },
+            {
+              "type": "text", "text": "{{dishes_3}}", "size": 46, "font": "$body", "color": "$ink",
+              "line_height": 1.35
+            }
+          ],
+          "gap": 38, "align": "center"
+        }
+      ]
+    },
+    {
+      "type": "stack", "box": [110, 1460, 1020, 220], "align": "center", "valign": "middle",
+      "items": [
+        { "type": "rect", "height": 3, "width": 200, "color": "$accent" },
+        { "type": "text", "text": "{{price}}", "size": 52, "font": "$heading", "color": "$ink" },
+        { "type": "text", "text": "{{note}}", "size": 30, "font": "$body", "color": "$muted" }
+      ],
+      "gap": 40
+    }
+  ]
+}
