@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Twenty-four fonts, used by name, such as `"font": "fraunces-bold"`. The guide says which
+  suit what. All are under the SIL Open Font License.
+
+### Changed
+
+- Without a brand kit, `$heading` and `$body` are now Inter instead of DejaVu Sans.
+
 ## 0.3.0 - 2027-01-01
 
 ### Added

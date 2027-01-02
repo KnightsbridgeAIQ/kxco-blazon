@@ -84,13 +84,11 @@ which the app covers with its own buttons. Artwork can run to every edge.
   shrinks until it fits, so give each text its own box and leave gaps between
   boxes. `\n` forces a line break. Lines are about 1.2 x `size` apart, multiplied by
   `line_height`. Listed heights include a little air above and below the letters.
-- **Fonts:** `sans`, `bold` and `mono` are built in and cover Latin, Greek and
-  Cyrillic, and `sans` also Arabic and Hebrew. None has emoji. Otherwise give the
-  path of a TTF or OTF file with fixed weight. A character the font lacks is drawn as
-  an empty box and reported: change the font or the wording. A good display font does more for a design than anything else here, so
-  use the brand's font, or one installed on the machine, for headlines. Look in
-  `C:/Windows/Fonts`, `/System/Library/Fonts` or `/usr/share/fonts`. Copy the font
-  next to the scene if its licence allows, so the scene still works elsewhere.
+- **Fonts:** choose from the list below by name. `sans`, `bold` and `mono` are plain and
+  cover the most scripts. None has emoji. Otherwise give the path of a TTF or OTF file with
+  fixed weight: use the brand's own font if there is one. Files are found next to the scene
+  and in the machine's font folders. A character the font lacks is drawn as an empty box and
+  reported: change the font or the wording.
 - **Arabic, Hebrew and Indian scripts** are joined and ordered correctly. Write the
   text in normal reading order, never reversed, and set `align` to `right` for
   right-to-left languages.
@@ -117,6 +115,29 @@ which the app covers with its own buttons. Artwork can run to every edge.
 Generate long element lists (grids, patterns, charts, illustrations) with a short
 script rather than by hand. For a figure or an animal, define half of it as flat
 polygons around a centre line, mirror them, and colour the far half a shade darker. Charts have their own elements, below.
+
+## Fonts
+
+The font sets the mood more than anything else. Pick one pair, and use the first for the
+headline only.
+
+| Mood | Headline | Everything else |
+|---|---|---|
+| Clear, modern | `inter-bold` | `inter` |
+| Confident, business | `archivo-black` | `inter` |
+| Loud, sport, sale | `anton` or `archivo-wide` | `inter-bold` |
+| Poster, music, event | `bebas` | `space-grotesk` |
+| Warm, food, craft, books | `fraunces-bold` | `fraunces` or `inter` |
+| Elegant, fashion, hotel, wedding | `cormorant-bold` or `cormorant-italic` | `cormorant`, at 32 px or more |
+| Formal, legal, certificate | `cinzel` | `cormorant` |
+| Technology, science | `space-grotesk-bold` | `space-grotesk`, `jetbrains-mono` for code |
+| Friendly, children, health | `nunito-black` | `nunito` |
+| Modern Arabic | `cairo-bold` | `cairo` |
+| Classical Arabic | `amiri-bold` | `amiri` |
+
+For a word or two: `caveat` (handwriting), `pacifico` (brush script), `great-vibes` (formal
+script, for a name). `bebas` and `cinzel` only have capitals. Never set a script font in
+capitals. Greek and Cyrillic are in `inter` and `jetbrains-mono`; check the others' warnings.
 
 ## Charts and tables
 
