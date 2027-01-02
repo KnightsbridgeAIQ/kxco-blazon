@@ -8,7 +8,8 @@ from typing import Any
 import numpy as np
 import pytest
 
-from kxco_blazon import AIImage
+import kxco_blazon.scene as blazon
+from kxco_blazon import AIImage, measure_text
 from kxco_blazon.brand import PLAIN, Brand
 from kxco_blazon.pdf import Paper
 from kxco_blazon.scene import SceneError, render
@@ -228,3 +229,38 @@ def test_text_with_fit_gives_way_before_the_rest() -> None:
     assert any("Ends Sunday" in line and "40 px" in line for line in layout)
     layout, warnings = sizes(lines=1)
     assert "drawn at" in warnings[0]
+
+
+def test_measuring_counts_towards_the_work_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    line = {"type": "text", "text": "Short text", "size": 40, "color": "#000000", "font": "inter"}
+    label = {"type": "pills", "items": ["Short"], "size": 20, "color": "#000000", "fill": "#FFFFFF"}
+
+    def spec(item: dict[str, Any], n: int) -> dict[str, Any]:
+        pile = {"type": "stack", "box": [0, 0, 300, 100], "items": [item] * n}
+        return {"size": [400, 400], "background": "#FFFFFF", "elements": [pile]}
+
+    monkeypatch.setattr(blazon, "MAX_WORK", 50_000_000)
+    for item in ({**line, "fit": True, "lines": 2}, line, label):
+        render(spec(item, 1))
+        with pytest.raises(SceneError, match="takes too long to fit"):
+            render(spec(item, 900))
+
+
+def test_measuring_does_not_ask_the_disk_every_time(tmp_path: Path) -> None:
+    font = tmp_path / "font.ttf"
+    fonts = Path(blazon.__file__).parent / "fonts"
+    anton, archivo = ((fonts / f"{n}.ttf").read_bytes() for n in ("anton", "archivo-black"))
+
+    def unasked() -> bool:
+        font.write_bytes(anton)
+        time.sleep(0.15)
+        narrow = measure_text("Hello", 40, font=font)
+        font.write_bytes(archivo)
+        return measure_text("Hello", 40, font=font) == narrow
+
+    # A busy machine may take longer over the writing than the font is trusted for.
+    assert any(unasked() for _ in range(10))
+    # A new font is still noticed, a moment later.
+    narrow = measure_text("Hello", 40, font=fonts / "anton.ttf")
+    time.sleep(0.15)
+    assert measure_text("Hello", 40, font=font)[0] > narrow[0] * 1.3
