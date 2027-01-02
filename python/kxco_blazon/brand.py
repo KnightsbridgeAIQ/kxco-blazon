@@ -18,12 +18,12 @@ from pathlib import Path
 from typing import Any
 
 from . import seal
+from ._fonts import BUILT_IN
 
 __all__ = ["PLAIN", "Brand", "BrandError"]
 
 KIND = "kxco-blazon-brand/1"
 FILE, SIGNATURE = "brand.json", "brand.seal.json"
-BUILT_IN = ("sans", "bold", "mono")
 COLOR_KEYS = ("color", "to", "stroke", "fill", "background", "ink", "rest", "grid")
 #: Fonts used where a scene names none.
 DEFAULT_FONTS = {
@@ -231,7 +231,7 @@ class Brand:
 PLAIN = Brand(
     "the plain kit",
     {"paper": "#FFFFFF", "ink": "#14181F", "accent": "#2F5D8C", "muted": "#5A6270"},
-    {"heading": "bold", "body": "sans"},
+    {"heading": "inter-bold", "body": "inter"},
 )
 
 

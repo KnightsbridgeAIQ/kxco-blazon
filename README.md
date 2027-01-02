@@ -105,6 +105,13 @@ drawing work are all capped, so a hostile scene ends in an error. To serve stran
 still run Blazon with a time and memory limit: the heaviest scenes allowed take around
 half a minute and 1 GB.
 
+## Fonts
+
+![The twenty-four fonts that come with Blazon, each setting a short line of text](https://raw.githubusercontent.com/KnightsbridgeAIQ/kxco-blazon/main/docs/fonts.png)
+
+Twenty-four fonts come with Blazon and are used by name, so a scene looks the same on every
+machine. Any other TTF or OTF file works too.
+
 ## Brand kits and templates
 
 ```bash
@@ -247,5 +254,6 @@ To try the add-on from a checkout: `claude --plugin-dir ./plugin`
 
 ## License
 
-Copyright KXCO. MIT or Apache-2.0, at your option. The bundled DejaVu fonts have their
-own permissive licence, in `assets/LICENSE-DejaVu.txt`.
+Copyright KXCO. MIT or Apache-2.0, at your option. The bundled fonts have their
+own: DejaVu a permissive one, in `assets/LICENSE-DejaVu.txt`, and the others the SIL Open Font
+License, in `python/kxco_blazon/fonts/OFL.txt`. Pictures made with them are yours.

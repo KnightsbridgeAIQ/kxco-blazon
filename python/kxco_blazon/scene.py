@@ -23,6 +23,8 @@ from typing import Any, TypeVar, cast
 import numpy as np
 
 from . import AIImage, Align, _core, chart, measure_text, missing_characters, motion, pdf
+from ._fonts import BUILT_IN
+from ._fonts import file as font_file
 from .brand import PLAIN, SKIP, Brand, BrandError
 
 __all__ = ["Rendered", "SceneError", "render"]
@@ -308,11 +310,13 @@ class _Renderer:
 
     def font(self, el: _Element, default: str, key: str = "font") -> str:
         name = el.string(key, default)
-        if name in ("sans", "bold", "mono"):
+        if name in BUILT_IN:
             return name
         path = self.find(el, name, _font_folders())
         if not path.is_file():
-            raise el.fail(f"font {name!r} is not sans, bold, mono or an existing file")
+            close = difflib.get_close_matches(name.lower(), BUILT_IN, 1)
+            hint = f"; did you mean {close[0]!r}?" if close else ""
+            raise el.fail(f"font {name!r} is neither built in nor an existing file{hint}")
         return str(path)
 
     # Shapes
@@ -763,7 +767,7 @@ class _Renderer:
 
         if self.page:
             letters = _core.text_outline(
-                text, x, top, size, font, w, leading, tracking, align
+                text, x, top, size, font_file(font), w, leading, tracking, align
             )
             self.page.fill(letters, color)
 
@@ -829,7 +833,7 @@ class _Renderer:
                 spot = (left + size * 0.9, top + (height - th) / 2)
                 if self.page:
                     self.page.fill(pdf.rounded(left, top, width, height, height / 2), fill)
-                    self.page.fill(_core.text_outline(item, *spot, size, font), color)
+                    self.page.fill(_core.text_outline(item, *spot, size, font_file(font)), color)
                 box = (float(left), float(top), float(width), float(height))
                 letters = (spot[0], spot[1], width - size * 1.8, float(th))
                 name = f"{el.where} {_short(item)}"

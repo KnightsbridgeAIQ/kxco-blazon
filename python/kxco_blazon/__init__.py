@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeAlias, final
 
 import numpy as np
 
-from . import _core
+from . import _core, _fonts
 from ._core import AIImage as _CoreImage
 from ._core import __version__
 
@@ -376,8 +376,8 @@ class AIImage:
     ) -> AIImage:
         """Draw text with its top-left corner at ``(x, y)``.
 
-        ``font`` is "sans", "bold" or "mono" (bundled DejaVu fonts) or the path of
-        a TTF or OTF file. Lines wrap between words at ``max_width`` pixels.
+        ``font`` is one of the bundled fonts, such as "sans", "bold" or "inter", or the
+        path of a TTF or OTF file. Lines wrap between words at ``max_width`` pixels.
         ``line_height`` scales the spacing between lines and ``tracking`` adds
         pixels between letters. ``align`` works within ``max_width``, or within
         the longest line if there is none.
@@ -388,7 +388,7 @@ class AIImage:
         """
         return AIImage(
             self._core.draw_text(
-                text, x, y, size, color, font, max_width, line_height, tracking, align
+                text, x, y, size, color, _fonts.file(font), max_width, line_height, tracking, align
             )
         )
 
@@ -439,12 +439,12 @@ def measure_text(
     tracking: float = 0.0,
 ) -> tuple[int, int]:
     """``(width, height)`` that :meth:`AIImage.draw_text` needs for ``text``."""
-    return _core.measure_text(text, size, font, max_width, line_height, tracking)
+    return _core.measure_text(text, size, _fonts.file(font), max_width, line_height, tracking)
 
 
 def missing_characters(text: str, *, font: StrPath = "sans") -> str:
     """The characters of ``text`` that ``font`` cannot draw, each listed once."""
-    return _core.missing_characters(text, font)
+    return _core.missing_characters(text, _fonts.file(font))
 
 
 def batch_resize(
