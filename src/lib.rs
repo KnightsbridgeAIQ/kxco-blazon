@@ -185,6 +185,17 @@ impl AIImage {
         Ok(self.derive(px))
     }
 
+    #[pyo3(signature = (operators, color = Color::Rgb((0, 0, 0))))]
+    fn draw_path(&self, py: Python<'_>, operators: &str, color: Color) -> PyResult<Self> {
+        let color = color.rgba();
+        let px = py.detach(|| -> Result<Pixels> {
+            let mut out = Pixels::clone(&self.px);
+            draw::path(&mut out, operators, color)?;
+            Ok(out)
+        })?;
+        Ok(self.derive(px))
+    }
+
     #[pyo3(signature = (x, y, radius, color = Color::Rgb((0, 0, 0))))]
     fn draw_circle(
         &self,

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any
 
-from . import AIImage, __version__, pdf, seal, template
+from . import AIImage, __version__, _icons, pdf, seal, template
 from .brand import Brand
 from .scene import SceneError, render
 
@@ -38,6 +38,7 @@ INTRO = """\
 You are using Blazon through its connector, so where this guide runs a command, use a tool:
 - `draw` draws a scene, saves it and the picture, and shows you the result.
 - `template` lists the templates, or gives you one to change. Fill its fields with `values`.
+- `icons` finds icons by what they show.
 - `files` lists the pictures and fonts a scene can use. Name them by the path shown there.
 - `verify` checks a sealed picture.
 Brand kits, sealing keys and batches are set up by the user, not through the connector.
@@ -108,6 +109,12 @@ TOOLS: list[Json] = [
         "inputSchema": _schema(name={"type": "string"}),
     },
     {
+        "name": "icons",
+        "title": "Find icons",
+        "description": "Find the names of icons by what they show or stand for, such as 'coffee'.",
+        "inputSchema": _schema(("about",), about={"type": "string"}),
+    },
+    {
         "name": "files",
         "title": "List pictures and fonts",
         "description": "List the pictures, fonts and scenes in the user's Blazon folder.",
@@ -172,6 +179,10 @@ class Connector:
                 default = f" [{entry['default']}]" if "default" in entry else ""
                 lines.append(f"  {key}: {entry.get('about', '')}{default}")
         return [_say("\n".join(lines))]
+
+    def icons(self, about: str) -> list[Json]:
+        found = _icons.search(about[:200])
+        return [_say("\n".join(found) or "No icon for that. Try another word for it.")]
 
     def files(self) -> list[Json]:
         endings = (".png", ".jpg", ".jpeg", ".webp", ".pdf", ".ttf", ".otf", ".ttc", ".scene.json")

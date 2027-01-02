@@ -6,6 +6,9 @@
 
 - Twenty-four fonts, used by name, such as `"font": "fraunces-bold"`. The guide says which
   suit what. All are under the SIL Open Font License.
+- `icon` element with over 1,400 icons (Phosphor, MIT licence), and an `icons` command and
+  connector tool that find one by what it shows.
+- `path` element, and `AIImage.draw_path`, for SVG path data.
 
 ### Changed
 

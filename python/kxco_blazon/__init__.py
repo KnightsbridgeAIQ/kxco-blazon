@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeAlias, final
 
 import numpy as np
 
-from . import _core, _fonts
+from . import _core, _fonts, _path
 from ._core import AIImage as _CoreImage
 from ._core import __version__
 
@@ -341,6 +341,14 @@ class AIImage:
     ) -> AIImage:
         """Draw a filled, anti-aliased shape through three or more points."""
         return AIImage(self._core.draw_polygon(points, color))
+
+    def draw_path(
+        self, d: str, color: Color = (0, 0, 0), *, x: float = 0, y: float = 0, scale: float = 1
+    ) -> AIImage:
+        """Fill a shape given as SVG path data, made ``scale`` times as large, then
+        moved by ``(x, y)``."""
+        placed = _path.moved(_path.parse(d), scale, x, y)
+        return AIImage(self._core.draw_path(_path.operators(placed), color))
 
     def draw_circle(
         self, x: float, y: float, radius: float, color: Color = (0, 0, 0)

@@ -78,6 +78,8 @@ which the app covers with its own buttons. Artwork can run to every edge.
 | `star` | `center`, `radius`, `color` | `tips` (5), `inner` (0.4), `to`, `blur` |
 | `polygon` | `points` [[x, y], ...], `color` | `smooth`, `to`, `blur` |
 | `line` | `points`, `color` | `smooth`, `width` (2), `blur` |
+| `icon` | `name`, `box`, `color` | `style` (fill, regular, bold), `to`, `blur` |
+| `path` | `d`, `box`, `color` | `view` [x, y, w, h], `to`, `blur` |
 | `image` | `path`, `box` | `fit` (contain, cover), `opacity`, `radius` |
 | `qr` | `text`, `box` | `color` (#000000), `background` (#FFFFFF) |
 | `seal` | `url`, `box` | `label` (Sealed), `color`, `background`, `radius` |
@@ -106,6 +108,12 @@ which the app covers with its own buttons. Artwork can run to every edge.
 - **`blur`** makes glows and shadows. A shadow is the same shape a little lower,
   drawn first, in `#00000080` with `blur` 15. For an outline without a fill, set
   `color` to `#00000000`.
+- **Icons:** over 1,400, found by what they show: `python -m kxco_blazon icons coffee` lists
+  names. Use one style throughout a picture: `fill` is strongest, `regular` and `bold` are
+  outlines. Use an icon rather than building a symbol from shapes. They hold no company logos.
+- **`path`** fills an SVG path. `d` is the path data and is fitted into `box`, keeping its
+  proportions. `view` is the SVG's `viewBox`; without it the shape itself fills the box. Use
+  it for a single-colour logo or a drawing of your own.
 - **Images** are PNG, JPEG or WebP. A logo on a white background needs its background
   removed first.
 - **QR codes** are drawn exactly and keep their own white margin. Keep them dark on
