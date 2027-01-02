@@ -84,14 +84,15 @@ which the app covers with its own buttons. Artwork can run to every edge.
 | `stack` | `box`, `items` | `direction` (down, across), `gap` (24), `align`, `valign`, `fill`, `radius`, `pad` |
 
 - **Text:** `size` is the largest size you want. The text wraps inside `box` and
-  shrinks until it fits, so give each text its own box, or put them in a `stack`. `\n` forces a line break. Lines are about 1.2 x `size` apart, multiplied by
-  `line_height`. The listed position and height are those of the
+  shrinks until it fits, so give each text its own box, or put them in a `stack`. `\n` forces a line break. Lines are 1.2 to 1.5 x `size` apart, depending on the font, multiplied
+  by `line_height`. The listed position and height are those of the
   letters themselves, from the top of the capitals to the last baseline.
 - **Headlines:** set `"fit": true` to make the text as large as the box allows, up to `size`,
   without a warning, and `"lines": 1` to keep it on one line. `"balance": true` makes wrapped lines about equally long. `"trim": true`
   places the letters themselves against the box, without the air that fonts keep above and
   below, so that `middle` is the true middle and gaps come out as you wrote them.
-  Headlines of more than one line look better tight: `"line_height": 0.85` to `0.95`.
+  In a `stack`, `trim` is on already. Headlines of more than one line look better tight:
+  `"line_height": 0.85` to `0.95`, or 0.7 to 0.8 in `nunito-black` and `bebas`.
 - **Accent words:** put `**` around them and say how they differ:
   `"text": "Up to **40%** off", "mark": { "color": "#FFD400", "font": "anton" }`.
 - **`rotate`** turns an element clockwise about its middle, in degrees. Use it for one thing
@@ -108,7 +109,7 @@ which the app covers with its own buttons. Artwork can run to every edge.
   fill the space from `at` to `at` + `max_width`, and `align` works within it. For a
   button or bar of a set width, put a centred `text` in the same box as a `rect`.
 - **`smooth`** (true or false) rounds a polygon or line into a curve through its
-  points. Six to ten points are enough for a leaf, a wave or a loaf of bread.
+  points. Six to ten points are enough for a wave or a hill. For a shape with a sharp tip use `path`.
 - **`to`** makes a gradient from top (`color`) to bottom (`to`).
 - **`blur`** makes glows and shadows. A shadow is the same shape a little lower,
   drawn first, in `#00000080` with `blur` 15. For an outline without a fill, set
@@ -118,7 +119,10 @@ which the app covers with its own buttons. Artwork can run to every edge.
   outlines. Use an icon rather than building a symbol from shapes. They hold no company logos.
 - **`path`** fills an SVG path. `d` is the path data and is fitted into `box`, keeping its
   proportions. `view` is the SVG's `viewBox`; without it the shape itself fills the box. Use
-  it for a single-colour logo or a drawing of your own.
+  it for a single-colour logo or a drawing of your own. With `box` and `view` both set to the
+  whole picture, such as `[0, 0, 1080, 1350]`, `d` is in the picture's own pixels: the best way
+  to draw curves, ellipses (two `A` arcs) and leaves. It is filled, not outlined; `line` draws
+  strokes, with round ends.
 - **Images** are PNG, JPEG or WebP. A logo on a white background needs its background
   removed first.
   With `"fit": "cover"`, `focus` says which part must stay: `[0.5, 0]` keeps the top, where
@@ -152,11 +156,12 @@ so nothing collides and a change of wording moves the rest along.
 ] }
 ```
 
-- Items are ordinary elements without `box`. Text and `pills` find their own height. Give
+- Items are ordinary elements without `box`, `at` or `max_width`. Text and `pills` find their own height. Give
   anything else a `height`, and a `width` too in a stack that runs `across`. Stacks go inside
   stacks.
 - `gap` is the space between items, and `space` on an item replaces the gap before it. Gaps
-  are measured from letter to letter, so they look as large as they are.
+  are measured from the baseline to the next capitals. Letters that hang down, as in g and y,
+  take some of it, so give a large headline more `space` after it.
 - `align` (left, center, right) and `valign` (top, middle, bottom) say where the items sit in
   the box. `spread` pushes them apart to fill it: `valign` in a stack that runs down, `align`
   in one that runs across.

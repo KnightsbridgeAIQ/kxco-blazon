@@ -338,6 +338,15 @@ class _Renderer:
         self.sizes: list[tuple[str, float]] = []
         self.work = self.letters = self.labels = self.corners = 0
         self.items = self.planned = 0
+        #: Elements that cannot be seen at all.
+        self.outside: list[str] = []
+        #: The size asked of a text that a stack has made smaller.
+        self.asked: float | None = None
+        #: Which text has letters where, on a grid of every few pixels; -1 is none.
+        self.grid = max(1, math.ceil(math.sqrt(image.width * image.height / 2_000_000)))
+        self.taken = np.full(
+            (-(-image.height // self.grid), -(-image.width // self.grid)), -1, np.int32
+        )
 
     def draw(self, el: _Element) -> None:
         drawers: dict[str, Callable[[_Element], None]] = {
@@ -438,7 +447,7 @@ class _Renderer:
             or x + w + margin <= 0
             or y + h + margin <= 0
         ):
-            self.out.warnings.append(f"{el.where}: lies completely outside the picture")
+            self.outside.append(el.where)
             return
         self.shapes.append((el.where, (x - margin, y - margin, w + 2 * margin, h + 2 * margin)))
         if self.page and not blur:
@@ -700,7 +709,7 @@ class _Renderer:
             w, h = _turned_size(src, angle)
             x, y = round(cx - w / 2), round(cy - h / 2)
         if x >= self.image.width or y >= self.image.height or x + w <= 0 or y + h <= 0:
-            self.out.warnings.append(f"{el.where}: lies completely outside the picture")
+            self.outside.append(el.where)
             return
         if self.page and full is not None:
             sides = (src.width / full.width, src.height / full.height)
@@ -1008,12 +1017,14 @@ class _Renderer:
                 path = _path.operators(_path.turned(_path.read(path), angle, middle))
             return path
 
-        shape = outline(None) if angle else ""
-        self.place(name, letters, color, size, inner, None if fit else wanted, shape)
-        if mark_color != color:
-            self.readable(f"{name}, marked part", inner, mark_color, size, shape)
-
         parts = [(None, color)] if other is None else [(False, color), (True, mark_color)]
+        two = other is not None and mark_color != color
+        asked = None if fit else self.asked or wanted
+        plainly = outline(False) if two else None
+        self.place(name, letters, color, size, inner, asked, outline(None), plainly)
+        if two and (marked_part := outline(True)):
+            self.readable(f"{name}, marked part", inner, mark_color, size, marked_part)
+
         if self.page:
             for marked, tint in parts:
                 self.page.fill(outline(marked), tint)
@@ -1101,11 +1112,13 @@ class _Renderer:
         inner: Box | None = None,
         asked: float | None = None,
         shape: str = "",
+        colored: str | None = None,
     ) -> None:
         """Record a piece of text, and check it against the picture so far.
 
         ``box`` is the space it takes up, ``inner`` the part the letters cover.
-        ``shape`` is their outline, needed if they are turned.
+        ``shape`` is their outline, and ``colored`` that of the letters in ``color``, if
+        others have another one.
         """
         x, y, w, h = box
         self.sizes.append((name, size))
@@ -1116,42 +1129,79 @@ class _Renderer:
         )
         if x < -1 or y < -1 or x + w > width + 1 or y + h > height + 1:
             self.out.warnings.append(f"{name}: runs off the edge of the picture")
-        for other, (ox, oy, ow, oh) in self.texts:
+        hit = self.touched(shape) if shape else set[int]()
+        for i, (other, (ox, oy, ow, oh)) in enumerate(self.texts):
             # Line boxes include some air, so they may touch without colliding.
             slack = min(h, oh) * 0.18
             if min(x + w, ox + ow) - max(x, ox) > 2 and (
                 min(y + h, oy + oh) - max(y, oy) > slack
             ):
                 self.out.warnings.append(f"{name}: overlaps {other}")
+            elif i in hit:
+                self.out.warnings.append(f"{name}: its letters run into those of {other}")
         self.texts.append((name, box))
 
-        self.readable(name, inner or box, color, size, shape)
+        if colored != "":
+            self.readable(name, inner or box, color, size, colored or shape)
+
+    def letters_of(self, shape: str) -> tuple[int, int, np.ndarray[Any, Any]] | None:
+        """Left, top and a mask of an outline, where it is inside the picture."""
+        path = _path.read(shape)
+        x, y, w, h = _path.bounds(path)
+        left, top = max(0, math.floor(x)), max(0, math.floor(y))
+        right = min(self.image.width, math.ceil(x + w))
+        bottom = min(self.image.height, math.ceil(y + h))
+        if left >= right or top >= bottom:
+            return None
+        sheet = AIImage.new(right - left, bottom - top, CLEAR)
+        moved = _path.operators(_path.moved(path, 1, -left, -top))
+        drawn = sheet._core.draw_path(moved, (255, 255, 255, 255)).to_numpy(False)
+        return left, top, drawn[..., 3] > 127
+
+    def touched(self, shape: str) -> set[int]:
+        """Which earlier texts have letters where these are. Remembers these, too."""
+        letters = self.letters_of(shape)
+        if letters is None:
+            return set()
+        left, top, mask = letters
+        step = self.grid
+        mask = mask[-top % step :: step, -left % step :: step]
+        row, column = -(-top // step), -(-left // step)
+        spot = self.taken[row : row + mask.shape[0], column : column + mask.shape[1]]
+        found, count = np.unique(spot[mask], return_counts=True)
+        spot[mask] = len(self.texts)
+        # A few pixels are only edges that meet.
+        return {int(i) for i, n in zip(found, count) if i >= 0 and n * step * step >= 12}
 
     def readable(self, name: str, box: Box, color: RGBA, size: float, shape: str = "") -> None:
         """Check that text in this colour stands out from what is behind it."""
         x, y, w, h = box
-        left, top = max(0, math.floor(x)), max(0, math.floor(y))
-        area = self.image.to_numpy(copy=False)[
-            top : max(top, math.ceil(y + h)), left : max(left, math.ceil(x + w))
-        ]
-        if shape and area.size:
-            sheet = AIImage.new(area.shape[1], area.shape[0], CLEAR)
-            moved = _path.operators(_path.moved(_path.read(shape), 1, -left, -top))
-            letters = sheet._core.draw_path(moved, (255, 255, 255, 255)).to_numpy(False)
-            area = area[letters[..., 3] > 127]
+        pixels = self.image.to_numpy(copy=False)
+        if shape:
+            letters = self.letters_of(shape)
+            if letters is None:
+                return
+            left, top, mask = letters
+            area = pixels[top : top + mask.shape[0], left : left + mask.shape[1]][mask]
+        else:
+            left, top = max(0, math.floor(x)), max(0, math.floor(y))
+            area = pixels[
+                top : max(top, math.ceil(y + h)), left : max(left, math.ceil(x + w))
+            ]
         if area.shape[-1] == 4:
             # What will show through a transparent background is anyone's guess.
             area = area[area[..., 3] >= 128]
         area = area[..., :3]
         if area.size == 0:
             return
-        # The worst tenth of the background decides, not the average.
+        # The worst part of the background decides, not the average: enough of it to
+        # hide one letter of a short line.
         flat = area.reshape(-1, 3)[:: max(1, area.size // 30000)].astype(np.float64)
         alpha = color[3] / 255
         ink = np.array(color[:3]) * alpha + flat * (1 - alpha)
         a, b = _luminance(ink), _luminance(flat)
         ratios = (np.maximum(a, b) + 0.05) / (np.minimum(a, b) + 0.05)
-        worst = float(np.percentile(ratios, 10))
+        worst = float(np.percentile(ratios, 5 if shape else 10))
         needed = 3.0 if size >= 24 else 4.5
         if worst < needed:
             self.out.warnings.append(
@@ -1453,6 +1503,10 @@ def render(
         more = f"\n  and {len(broken) - 20} more" if len(broken) > 20 else ""
         raise SceneError(f"not in the {kit.name} style:\n  " + "\n  ".join(broken[:20]) + more)
     r.check_covered()
+    if r.outside:
+        more = f" and {len(r.outside) - 3} more" if r.outside[3:] else ""
+        lies = "lie" if r.outside[1:] else "lies"
+        r.out.warnings.append(f"{', '.join(r.outside[:3])}{more}: {lies} completely outside the picture")
     r.out.image = r.image
     if page:
         r.check_bleed()

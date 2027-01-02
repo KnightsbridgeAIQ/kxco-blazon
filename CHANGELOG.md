@@ -34,6 +34,12 @@
 
 ### Fixed
 
+- Contrast is judged behind the letters themselves instead of the whole line, so that text on a
+  shape of about its own size is no longer called hard to read, and one letter that runs onto
+  another colour is noticed. Letters that hang down into other text are reported.
+- The layout report says when a stack has made a text smaller, even slightly.
+- Elements outside the picture are reported in one line.
+- The axis of a `lines` chart no longer has decimals that it does not need.
 - Text in a few fonts could wrap in a box that was exactly wide enough for it.
 
 ## 0.3.0 - 2027-01-01

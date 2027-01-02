@@ -322,7 +322,9 @@ class Stack:
             raw["max_width"] = max(box[2], 1) + 0.5
         else:
             raw["box"] = box
+        self.r.asked = item.el.number("size", low=1) if item.kind == "text" else None
         self._hand_over(item.el, raw)
+        self.r.asked = None
 
     def _hand_over(self, el: _Element, raw: Mapping[str, Any]) -> None:
         from .scene import _Element
