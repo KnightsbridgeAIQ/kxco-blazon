@@ -187,3 +187,15 @@ def test_mirror() -> None:
     assert back["elements"][1]["box"] == main["elements"][1]["box"]
     for junk in ({}, {"size": [1]}, {"size": [1, 1], "elements": [1, {"box": 5, "points": [1]}]}):
         template.mirror(junk)
+
+
+def test_an_axis_has_no_decimals_it_does_not_need() -> None:
+    from kxco_blazon.scene import render
+
+    chart = {
+        "type": "lines", "box": [20, 20, 760, 440], "size": 24, "ink": "#000000", "decimals": 1,
+        "suffix": "%", "labels": ["2024", "2025", "2026"],
+        "series": [{"name": "Rate", "values": [0.5, 4.8, 3.2], "color": "#AA0000"}],
+    }  # fmt: skip
+    layout = " ".join(render({"size": [800, 480], "background": "#FFFFFF", "elements": [chart]}).layout)
+    assert "3.2%" in layout and "'2%'" in layout and "2.0%" not in layout

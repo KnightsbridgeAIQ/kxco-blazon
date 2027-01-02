@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -249,3 +250,47 @@ def test_focus_mistakes(photo: Path) -> None:
         render(scene(image(focus=[2, 0])), base=photo)
     out = render(scene(image(focus=[1, 0], fit="contain")), base=photo)
     assert "'focus' does nothing" in out.warnings[0]
+
+
+LINE: dict[str, Any] = {"type": "text", "text": "Hello", "box": [20, 20, 360, 80], "size": 40, "color": "#000000"}
+
+
+def page(*els: dict[str, Any]) -> dict[str, Any]:
+    return {**scene(*els), "background": "#FFFFFF"}
+
+
+def test_contrast_is_judged_behind_the_letters() -> None:
+    # The line is taller than the panel, but the letters are not.
+    panel = {"type": "rect", "box": [20, 62, 360, 76], "color": "#14532D"}
+    word = {"type": "text", "text": "666", "box": [20, 40, 360, 120], "size": 80, "font": "nunito-black", "color": "#FFF7E0"}
+    word |= {"align": "center", "valign": "middle"}
+    assert render(page(panel, word)).warnings == []
+    # One letter in eleven runs onto a pale circle.
+    dark = {"type": "rect", "box": [0, 0, 400, 300], "color": "#0B4F55"}
+    label = {**LINE, "text": "Senior nurse", "font": "bold", "size": 50, "color": "#FFFFFF"}
+    spot = render(page(dark, label)).layout[0]
+    x, w = (float(re.search(p, spot)[1]) for p in (r"x=(-?\d+)", r" (\d+)x\d+$"))  # type: ignore[index]
+    half = {"type": "rect", "box": [x + w * 0.93, 0, 400, 300], "color": "#FFCC4D"}
+    assert render(page(dark, label)).warnings == []
+    assert "hard to read" in render(page(dark, half, label)).warnings[0]
+
+
+def test_letters_that_hang_into_other_text_are_reported() -> None:
+    tails = {**LINE, "text": "gyjgyj", "size": 80, "trim": True, "box": [20, 40, 360, 80]}
+    under = {**tails, "text": "HHHHHH", "size": 40}
+    base = re.search(r"y=(\d+) \d+x(\d+)", render(page(tails)).layout[0])
+    assert base
+    low = float(base[1]) + float(base[2])
+    near = render(page(tails, {**under, "box": [20, low + 4, 360, 40]})).warnings
+    assert any("its letters run into those of elements[0]" in w for w in near), near
+    assert render(page(tails, {**under, "box": [20, low + 40, 360, 40]})).warnings == []
+
+
+def test_notes_that_keep_things_short() -> None:
+    out = [{"type": "rect", "box": [1000 + i, 0, 9, 9], "color": "#000000"} for i in range(40)]
+    warnings = render(page(*out)).warnings
+    assert len(warnings) == 1 and "and 37 more: lie completely outside" in warnings[0]
+    item = {"type": "text", "text": "Hello", "size": 100, "color": "#000000"}
+    stack = {"type": "stack", "box": [10, 10, 380, 68], "items": [item]}
+    done = render(page(stack))
+    assert "(asked 100)" in done.layout[0] and done.warnings == []

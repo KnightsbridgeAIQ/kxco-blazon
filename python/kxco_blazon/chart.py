@@ -215,6 +215,8 @@ def lines(el: _Element, font: str) -> list[Part]:
         raise el.fail("'zero' must be true or false")
     ticks = _ticks(min(known + [0.0] * zero), max(known + [0.0] * zero))
     figures, axis = Figures(el, known), Figures(el, ticks)
+    # "decimals" is for the figures; 0.0, 2.0 and 4.0 up the side only add clutter.
+    axis.places = min(axis.places, max(map(_places, ticks)))
     grid = el.raw.get("grid", out.ink[:7] + "30")
     el.color("grid", grid)
 
