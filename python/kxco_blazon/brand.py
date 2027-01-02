@@ -204,6 +204,21 @@ class Brand:
                     if isinstance(one, dict) and "color" in one:
                         one["color"] = self._color(one["color"], f"{where}: series[{j}]")
                         judge(one["color"], f"{where}: series[{j}]", "color")
+            if isinstance(el.get("duotone"), list):
+                el["duotone"] = [self._color(c, where) for c in el["duotone"]]
+                for c in el["duotone"]:
+                    judge(c, where, "duotone")
+            mark = el.get("mark")
+            if isinstance(mark, Mapping):
+                el["mark"] = mark = dict(mark)
+                if "color" in mark:
+                    mark["color"] = self._color(mark["color"], f"{where}: mark")
+                    judge(mark["color"], f"{where}: mark", "color")
+                font = mark.get("font")
+                if isinstance(font, str) and font.startswith("$"):
+                    mark["font"] = font = self._look_up("font", self.fonts, font[1:], where)
+                if self.rules.get("fonts") and font is not None and font not in fonts:
+                    broken.append(f"{where}: mark font {str(font)[:60]!r} is not a {self.name} font")
             defaults = DEFAULT_FONTS.get(kind, {}) if isinstance(kind, str) else {}
             for key in ("font", "head_font"):
                 font = el.get(key)

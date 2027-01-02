@@ -71,16 +71,16 @@ which the app covers with its own buttons. Artwork can run to every edge.
 
 | Type | Required | Optional |
 |---|---|---|
-| `text` | `text`, `box` [x, y, w, h], `size`, `color` | `font`, `align` (left, center, right), `valign` (top, middle, bottom), `line_height` (1), `tracking` (0) |
+| `text` | `text`, `box` [x, y, w, h], `size`, `color` | `font`, `align` (left, center, right), `valign` (top, middle, bottom), `line_height` (1), `tracking` (0), `fit`, `lines`, `trim`, `balance`, `mark`, `rotate` |
 | `pills` | `items`, `at` [x, y], `size`, `fill`, `color` | `font`, `gap`, `max_width`, `align` |
-| `rect` | `box`, `color` | `radius`, `to`, `blur`, `stroke`, `stroke_width` |
+| `rect` | `box`, `color` | `radius`, `to`, `blur`, `stroke`, `stroke_width`, `rotate` |
 | `circle` | `center`, `radius`, `color` | `to`, `blur`, `stroke`, `stroke_width` |
-| `star` | `center`, `radius`, `color` | `tips` (5), `inner` (0.4), `to`, `blur` |
-| `polygon` | `points` [[x, y], ...], `color` | `smooth`, `to`, `blur` |
-| `line` | `points`, `color` | `smooth`, `width` (2), `blur` |
-| `icon` | `name`, `box`, `color` | `style` (fill, regular, bold), `to`, `blur` |
-| `path` | `d`, `box`, `color` | `view` [x, y, w, h], `to`, `blur` |
-| `image` | `path`, `box` | `fit` (contain, cover), `opacity`, `radius` |
+| `star` | `center`, `radius`, `color` | `tips` (5), `inner` (0.4), `to`, `blur`, `rotate` |
+| `polygon` | `points` [[x, y], ...], `color` | `smooth`, `to`, `blur`, `rotate` |
+| `line` | `points`, `color` | `smooth`, `width` (2), `blur`, `rotate` |
+| `icon` | `name`, `box`, `color` | `style` (fill, regular, bold), `to`, `blur`, `rotate` |
+| `path` | `d`, `box`, `color` | `view` [x, y, w, h], `to`, `blur`, `rotate` |
+| `image` | `path`, `box` | `fit` (contain, cover), `opacity`, `radius`, `focus` [x, y], `duotone` [dark, light], `rotate` |
 | `qr` | `text`, `box` | `color` (#000000), `background` (#FFFFFF) |
 | `seal` | `url`, `box` | `label` (Sealed), `color`, `background`, `radius` |
 | `bars` | `box`, `labels`, `values`, `size`, `color`, `ink` | `direction` (across, up), `highlight`, `rest`, `prefix`, `suffix`, `decimals`, `font` |
@@ -90,7 +90,16 @@ which the app covers with its own buttons. Artwork can run to every edge.
 - **Text:** `size` is the largest size you want. The text wraps inside `box` and
   shrinks until it fits, so give each text its own box and leave gaps between
   boxes. `\n` forces a line break. Lines are about 1.2 x `size` apart, multiplied by
-  `line_height`. Listed heights include a little air above and below the letters.
+  `line_height`. The listed position and height are those of the
+  letters themselves, from the top of the capitals to the last baseline.
+- **Headlines:** set `"fit": true` to make the text as large as the box allows, up to `size`,
+  without a warning, and `"lines": 1` to keep it on one line. `"balance": true` makes wrapped lines about equally long. `"trim": true`
+  places the letters themselves against the box, without the air that fonts keep above and
+  below, so that `middle` is the true middle and gaps come out as you wrote them.
+- **Accent words:** put `**` around them and say how they differ:
+  `"text": "Up to **40%** off", "mark": { "color": "#FFD400", "font": "anton" }`.
+- **`rotate`** turns an element clockwise about its middle, in degrees. Use it for one thing
+  at most, by -8 to 8, or by 90 or -90 for text up the side.
 - **Fonts:** choose from the list below by name. `sans`, `bold` and `mono` are plain and
   cover the most scripts. None has emoji. Otherwise give the path of a TTF or OTF file with
   fixed weight: use the brand's own font if there is one. Files are found next to the scene
@@ -116,6 +125,10 @@ which the app covers with its own buttons. Artwork can run to every edge.
   it for a single-colour logo or a drawing of your own.
 - **Images** are PNG, JPEG or WebP. A logo on a white background needs its background
   removed first.
+  With `"fit": "cover"`, `focus` says which part must stay: `[0.5, 0]` keeps the top, where
+  faces usually are. `duotone` redraws a photo in two colours, which ties a mixed set
+  together and calms a busy background. To set text on a photo, first lay a `rect` over that
+  part, from `#00000000` to `#000000CC`.
 - **QR codes** are drawn exactly and keep their own white margin. Keep them dark on
   light and at least 200 px wide, and put nothing on top.
 - Font and image paths are relative to the scene file. Files outside its folder are

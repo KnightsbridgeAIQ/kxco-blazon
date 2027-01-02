@@ -90,7 +90,7 @@ python -m kxco_blazon poster.scene.json poster.png
 
 ```
 wrote poster.png (1080x1080)
-  elements[1] (text) 'Opening Friday': 100 px at x=112 y=520 855x117
+  elements[1] (text) 'Opening Friday': 100 px at x=112 y=540 855x73
 no layout problems found
 ```
 

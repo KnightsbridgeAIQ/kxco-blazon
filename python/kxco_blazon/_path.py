@@ -6,7 +6,7 @@ import math
 import re
 from collections.abc import Sequence
 
-__all__ = ["Path", "bounds", "moved", "operators", "parse"]
+__all__ = ["Path", "bounds", "moved", "operators", "parse", "read", "turned"]
 
 Point = tuple[float, float]
 #: Steps as PDF names them: ``m`` move, ``l`` line, ``c`` curve, ``h`` close.
@@ -168,6 +168,18 @@ def moved(path: Path, scale: float = 1, dx: float = 0, dy: float = 0) -> Path:
     return [(op, tuple((x * scale + dx, y * scale + dy) for x, y in points)) for op, points in path]
 
 
+def turned(path: Path, degrees: float, center: Point) -> Path:
+    """The path turned clockwise about ``center``."""
+    cos, sin = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    cx, cy = center
+
+    def turn(p: Point) -> Point:
+        x, y = p[0] - cx, p[1] - cy
+        return cx + cos * x - sin * y, cy + sin * x + cos * y
+
+    return [(op, tuple(map(turn, points))) for op, points in path]
+
+
 def bounds(path: Path) -> tuple[float, float, float, float]:
     """``(x, y, width, height)`` of a box that holds the path."""
     xs, ys = zip(*(p for _, points in path for p in points))
@@ -181,3 +193,19 @@ def operators(path: Path) -> str:
         return " ".join([*(f"{x:.3f} {y:.3f}" for x, y in points), op])
 
     return "".join(line(op, points) + "\n" for op, points in path)
+
+
+def read(text: str) -> Path:
+    """What :func:`operators` wrote, or the PDF module. Nothing else is expected."""
+    out: Path = []
+    for line in text.splitlines():
+        *numbers, op = line.split()
+        n = [float(v) for v in numbers]
+        if op == "re":
+            x, y, w, h = n
+            corners = ((x, y), (x + w, y), (x + w, y + h), (x, y + h))
+            out += [("m" if i == 0 else "l", (p,)) for i, p in enumerate(corners)]
+            out.append(("h", ()))
+        else:
+            out.append((op, tuple(zip(n[::2], n[1::2]))))
+    return out
