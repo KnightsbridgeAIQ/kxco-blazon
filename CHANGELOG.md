@@ -18,6 +18,7 @@
 - Without a brand kit, `$heading` and `$body` are now Inter instead of DejaVu Sans.
 - Text positions are now reported from the top of the capitals to the last baseline. Empty
   space around letters no longer counts as an overlap or as running off the edge.
+- Large pictures with rounded corners or `opacity` need about a third of the memory.
 
 ## 0.3.0 - 2027-01-01
 

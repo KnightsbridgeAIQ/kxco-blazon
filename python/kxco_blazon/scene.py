@@ -44,6 +44,9 @@ MAX_PICTURE_BYTES = 256 << 20
 MAX_WORK = 12_000_000_000
 BLUR_COST = 40
 DECODE_COST = 8
+TURN_COST = 60
+#: Pictures are worked on in strips or squares of this many pixels.
+STRIP = 256
 CLEAR = (0, 0, 0, 0)
 #: Starts and ends marked words for the engine. Not a character, so no text needs it.
 _MARK = "\ufdd0"
@@ -605,7 +608,7 @@ class _Renderer:
         if "duotone" in el.raw:
             self.spend(el, src.width * src.height * DECODE_COST)
             src = _duotone(src, *self.tones(el))
-        full = src
+        full = src if self.page else None  # not kept longer than it is needed
         if fit == "cover":
             if (fx, fy) != (0.5, 0.5):
                 scale = max(w / src.width, h / src.height)
@@ -622,37 +625,41 @@ class _Renderer:
             src = src.resize(*size)
             x, y = x + (w - size[0]) // 2, y + (h - size[1]) // 2
         if radius or opacity < 1:
-            arr = src.to_numpy()
-            alpha = arr[..., 3] if src.channels == 4 else np.full(arr.shape[:2], 255, np.uint8)
-            hole = AIImage.new(src.width, src.height, CLEAR)
-            corner = hole.draw_rounded_rect(0, 0, src.width, src.height, radius, (0, 0, 0))
-            cover = corner.to_numpy()[..., 3] / 255 * opacity
-            shown = np.rint(alpha * cover).astype(np.uint8)
-            src = AIImage.from_numpy(np.dstack([arr[..., :3], shown]))
+            self.spend(el, src.width * src.height * DECODE_COST)
+            src = _faded(src, radius, opacity)
+        left, top = x, y
+        cx, cy = x + src.width / 2, y + src.height / 2
+        w, h = src.size
+        if angle:
+            w, h = _turned_size(src, angle)
+            x, y = round(cx - w / 2), round(cy - h / 2)
         if x >= self.image.width or y >= self.image.height or x + w <= 0 or y + h <= 0:
             self.out.warnings.append(f"{el.where}: lies completely outside the picture")
             return
-        if self.page:
+        if self.page and full is not None:
             sides = (src.width / full.width, src.height / full.height)
             grow = max(sides) if fit == "cover" else min(sides)
             wide, high = full.width * grow, full.height * grow
-            spot = (x + (src.width - wide) * fx, y + (src.height - high) * fy, wide, high)
-            clip = pdf.rounded(x, y, src.width, src.height, radius)
+            spot = (left + (src.width - wide) * fx, top + (src.height - high) * fy, wide, high)
+            clip = pdf.rounded(left, top, src.width, src.height, radius)
             if angle:
-                middle = (x + src.width / 2, y + src.height / 2)
-                clip = _path.operators(_path.turned(_path.read(clip), angle, middle))
+                clip = _path.operators(_path.turned(_path.read(clip), angle, (cx, cy)))
             with path.open("rb") as f:
                 photo = f.read(3) == b"\xff\xd8\xff"
             self.page.image(
                 full, spot, clip, opacity, photo and "duotone" not in el.raw, turn=angle,
-                about=(x + src.width / 2, y + src.height / 2),
+                about=(cx, cy),
             )
+        self.shapes.append((el.where, (x, y, w, h)))
         if angle:
-            self.spend(el, src.width * src.height * BLUR_COST)
-            cx, cy = x + src.width / 2, y + src.height / 2
-            src = _turned(src, angle)
-            x, y = round(cx - src.width / 2), round(cy - src.height / 2)
-        self.shapes.append((el.where, (x, y, src.width, src.height)))
+            # Only what lands on the picture is worth turning.
+            window = (
+                max(0, -x), max(0, -y),
+                min(w, self.image.width - x), min(h, self.image.height - y),
+            )
+            self.spend(el, (window[2] - window[0]) * (window[3] - window[1]) * TURN_COST)
+            src = _turned(src, angle, window)
+            x, y = x + window[0], y + window[1]
         self.image = self.image.alpha_composite(src, x, y)
 
     def tones(self, el: _Element) -> tuple[RGBA, RGBA]:
@@ -1119,33 +1126,66 @@ def _duotone(image: AIImage, dark: RGBA, light: RGBA) -> AIImage:
     return AIImage.from_numpy(np.dstack([out, arr[..., 3]]) if image.channels == 4 else out)
 
 
-def _turned(image: AIImage, degrees: float) -> AIImage:
-    """The picture turned clockwise, on a transparent canvas that just holds it."""
+def _faded(image: AIImage, radius: float, opacity: float) -> AIImage:
+    """The picture with rounded corners, or see-through. Worked out in strips,
+    to save memory."""
+    w, h = image.size
+    arr = image.to_numpy(copy=False)
+    corner = AIImage.new(w, h, CLEAR).draw_rounded_rect(0, 0, w, h, radius, (0, 0, 0))
+    shown = corner.to_numpy(copy=False)[..., 3]
+    out = np.empty((h, w, 4), np.uint8)
+    for top in range(0, h, STRIP):
+        rows = slice(top, top + STRIP)
+        alpha = arr[rows, :, 3] if image.channels == 4 else 255
+        out[rows, :, :3] = arr[rows, :, :3]
+        out[rows, :, 3] = np.rint(alpha * (shown[rows] / 255 * opacity))
+    del corner, shown  # before the copy below
+    return AIImage.from_numpy(out)
+
+
+def _turned_size(image: AIImage, degrees: float) -> tuple[int, int]:
+    """The size of the canvas that just holds the turned picture."""
+    cos, sin = abs(math.cos(math.radians(degrees))), abs(math.sin(math.radians(degrees)))
+    w, h = image.size
+    return math.ceil(w * cos + h * sin - 1e-6) + 2, math.ceil(w * sin + h * cos - 1e-6) + 2
+
+
+def _turned(image: AIImage, degrees: float, window: tuple[int, int, int, int]) -> AIImage:
+    """The picture turned clockwise, on a transparent canvas that just holds it. Only
+    ``window`` of that canvas (left, top, right, bottom) is worked out, in small squares,
+    so time and memory follow what is seen and not the size of the picture."""
     cos, sin = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
     w, h = image.size
-    wide = math.ceil(abs(w * cos) + abs(h * sin) - 1e-6) + 2
-    high = math.ceil(abs(w * sin) + abs(h * cos) - 1e-6) + 2
+    wide, high = _turned_size(image, degrees)
     arr = image.to_numpy(copy=False)
-    alpha = arr[..., 3:] if image.channels == 4 else np.full((h, w, 1), 255, np.uint8)
-    # Colours count by their opacity, and a clear margin gives soft edges.
-    src = np.zeros((h + 2, w + 2, 4), np.float32)
-    src[1:-1, 1:-1, :3] = arr[..., :3] * (alpha / np.float32(255))
-    src[1:-1, 1:-1, 3:] = alpha
-    out = np.zeros((high, wide, 4), np.uint8)
-    across = np.arange(wide, dtype=np.float32) + 0.5 - wide / 2
-    for top in range(0, high, 256):
-        down = np.arange(top, min(top + 256, high), dtype=np.float32)[:, None] + 0.5 - high / 2
-        x = cos * across + sin * down + w / 2 + 0.5
-        y = cos * down - sin * across + h / 2 + 0.5
-        seen = (x > 0) & (y > 0) & (x < w + 1) & (y < h + 1)
-        x, y = x[seen], y[seen]
-        i, j = np.minimum(x.astype(np.intp), w), np.minimum(y.astype(np.intp), h)
-        u, v = (x - i)[:, None], (y - j)[:, None]
-        mix = (src[j, i] * (1 - u) + src[j, i + 1] * u) * (1 - v)
-        mix += (src[j + 1, i] * (1 - u) + src[j + 1, i + 1] * u) * v
-        solid = np.maximum(mix[:, 3:], 1e-3) / 255
-        mix[:, :3] = np.minimum(mix[:, :3] / solid, 255)
-        out[top : top + 256][seen] = np.rint(mix)
+    left, top, right, bottom = window
+    out = np.zeros((bottom - top, right - left, 4), np.uint8)
+    for row in range(top, bottom, STRIP):
+        down = np.arange(row, min(row + STRIP, bottom), dtype=np.float32)[:, None] + 0.5 - high / 2
+        for col in range(left, right, STRIP):
+            across = np.arange(col, min(col + STRIP, right), dtype=np.float32) + 0.5 - wide / 2
+            x = cos * across + sin * down + w / 2 + 0.5
+            y = cos * down - sin * across + h / 2 + 0.5
+            seen = (x > 0) & (y > 0) & (x < w + 1) & (y < h + 1)
+            if not seen.any():
+                continue
+            x, y = x[seen], y[seen]
+            i, j = np.minimum(x.astype(np.intp), w), np.minimum(y.astype(np.intp), h)
+            u, v = (x - i)[:, None], (y - j)[:, None]
+            # The piece of the picture under this square, with a clear margin for soft edges.
+            i0, j0 = int(i.min()), int(j.min())
+            piece = arr[max(j0 - 1, 0) : j.max() + 1, max(i0 - 1, 0) : i.max() + 1]
+            src = np.zeros((int(j.max()) - j0 + 2, int(i.max()) - i0 + 2, 4), np.float32)
+            at = src[int(j0 == 0) :, int(i0 == 0) :][: len(piece), : piece.shape[1]]
+            # Colours count by their opacity.
+            at[..., 3:] = piece[..., 3:] if image.channels == 4 else 255
+            at[..., :3] = piece[..., :3] * (at[..., 3:] / np.float32(255))
+            i, j = i - i0, j - j0
+            mix = (src[j, i] * (1 - u) + src[j, i + 1] * u) * (1 - v)
+            mix += (src[j + 1, i] * (1 - u) + src[j + 1, i + 1] * u) * v
+            solid = np.maximum(mix[:, 3:], 1e-3) / 255
+            mix[:, :3] = np.minimum(mix[:, :3] / solid, 255)
+            out[row - top : row - top + STRIP, col - left : col - left + STRIP][seen] = np.rint(mix)
     return AIImage.from_numpy(out)
 
 
