@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from . import __version__, batch, chain, connector, pdf, seal, template
+from . import __version__, _icons, batch, chain, connector, pdf, seal, template
 from .brand import Brand
 from .scene import render
 
@@ -83,7 +83,7 @@ def _draw(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="kxco-blazon",
         description="Draw a JSON scene as a PNG, JPEG, WebP, PDF or animated GIF.",
-        epilog="Other commands: new, batch, brand, keygen, seal, verify, connect. Each has its own --help.",
+        epilog="Other commands: new, icons, batch, brand, keygen, seal, verify, connect. Each has its own --help.",
     )
     parser.add_argument("scene", help='scene file, or "-" for standard input')
     parser.add_argument("output", help="picture to write")
@@ -374,6 +374,16 @@ def _batch(argv: Sequence[str]) -> int:
     return 0
 
 
+def _find_icons(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="kxco-blazon icons", description="Find icons by what they show or stand for."
+    )
+    parser.add_argument("about", nargs="+", help="such as coffee")
+    found = _icons.search(" ".join(parser.parse_args(argv).about))
+    print("\n".join(found) or "no icon for that; try another word for it")
+    return 0
+
+
 def _brand(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="kxco-blazon brand", description="Check a brand kit, show it, or sign it."
@@ -423,6 +433,7 @@ def _connect(argv: Sequence[str]) -> int:
 
 COMMANDS: dict[str, Callable[[Sequence[str]], int]] = {
     "new": _new,
+    "icons": _find_icons,
     "batch": _batch,
     "brand": _brand,
     "keygen": _keygen,

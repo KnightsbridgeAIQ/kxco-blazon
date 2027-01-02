@@ -22,7 +22,7 @@ from typing import Any, TypeVar, cast
 
 import numpy as np
 
-from . import AIImage, Align, _core, chart, measure_text, missing_characters, motion, pdf
+from . import AIImage, Align, _core, _icons, _path, chart, measure_text, missing_characters, motion, pdf
 from ._fonts import BUILT_IN
 from ._fonts import file as font_file
 from .brand import PLAIN, SKIP, Brand, BrandError
@@ -76,6 +76,8 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "star": ("center", "radius", "color"),
     "polygon": ("points", "color"),
     "line": ("points", "color"),
+    "icon": ("name", "box", "color"),
+    "path": ("d", "box", "color"),
     "image": ("path", "box"),
     "qr": ("text", "box"),
     "seal": ("url", "box"),
@@ -91,6 +93,8 @@ OPTIONAL: dict[str, tuple[str, ...]] = {
     "star": ("tips", "inner", "to", "blur"),
     "polygon": ("smooth", "to", "blur"),
     "line": ("smooth", "width", "blur"),
+    "icon": ("style", "to", "blur"),
+    "path": ("view", "to", "blur"),
     "image": ("fit", "opacity", "radius"),
     "qr": ("color", "background"),
     "seal": ("color", "background", "label", "radius"),
@@ -268,6 +272,8 @@ class _Renderer:
             "star": self.star,
             "polygon": self.polygon,
             "line": self.line,
+            "icon": self.icon,
+            "path": self.path,
             "image": self.picture,
             "qr": self.qr,
             "seal": self.seal,
@@ -491,6 +497,45 @@ class _Renderer:
             return img.draw_line([(px - dx, py - dy) for px, py in points], color, width)
 
         self.shape(el, bounds, draw, lambda _: pdf.polygon(points, closed=False), width)
+
+    def icon(self, el: _Element) -> None:
+        style = el.choice("style", "fill", _icons.STYLES)
+        name = el.string("name")
+        try:
+            data = _icons.shape(name, style)
+        except KeyError as e:
+            near = f"; close to it: {e.args[0]}" if e.args[0] else ""
+            raise el.fail(f"no icon {_repr.repr(name)}{near}") from None
+        self.vector(el, _path.parse(data), (0, 0, _icons.SIDE, _icons.SIDE))
+
+    def path(self, el: _Element) -> None:
+        try:
+            path = _path.parse(el.string("d"))
+        except ValueError as e:
+            raise el.fail(str(e)) from None
+        view = el.numbers("view", 4) if "view" in el.raw else _path.bounds(path)
+        if view[2] < 0 or view[3] < 0 or max(view[2:]) <= 0:
+            raise el.fail("'view' is [x, y, width, height] and needs a positive size")
+        self.vector(el, path, view)
+
+    def vector(self, el: _Element, path: _path.Path, view: Sequence[float]) -> None:
+        """Fit the part of a path within ``view`` into the element's box."""
+        self.corners += len(path)
+        if len(path) > MAX_POINTS or self.corners > MAX_TOTAL_POINTS:
+            raise el.fail("the path has too many steps")
+        x, y, w, h = el.box()
+        scale = min(w / view[2] if view[2] else math.inf, h / view[3] if view[3] else math.inf)
+        left = x + (w - view[2] * scale) / 2 - view[0] * scale
+        top = y + (h - view[3] * scale) / 2 - view[1] * scale
+        if not max(scale, abs(left), abs(top)) < 1e7:
+            raise el.fail("'box' is too large for this path")
+        placed = _path.moved(path, scale, left, top)
+
+        def draw(img: AIImage, color: RGBA, dx: int, dy: int, _: float) -> AIImage:
+            shifted = _path.operators(_path.moved(placed, 1, -dx, -dy))
+            return AIImage(img._core.draw_path(shifted, color))
+
+        self.shape(el, _path.bounds(placed), draw, lambda _: _path.operators(placed))
 
     def picture(self, el: _Element) -> None:
         x, y, w, h = (round(v) for v in el.box())

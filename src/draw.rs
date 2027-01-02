@@ -184,6 +184,37 @@ pub fn polygon(dst: &mut Pixels, points: &[(f32, f32)], color: [u8; 4]) -> Resul
     }
 }
 
+/// Fill a shape given as PDF path operators (m, l, c and h), with y downwards.
+pub fn path(dst: &mut Pixels, operators: &str, color: [u8; 4]) -> Result<()> {
+    let wrong = || Error::invalid("not a valid path");
+    let mut p = PathBuilder::new();
+    let mut n: Vec<f32> = Vec::with_capacity(6);
+    for word in operators.split_ascii_whitespace() {
+        match (word, n.as_slice()) {
+            ("m", &[x, y]) => p.move_to(x, y),
+            ("l", &[x, y]) if !p.is_empty() => p.line_to(x, y),
+            ("c", &[a, b, c, d, x, y]) if !p.is_empty() => p.cubic_to(a, b, c, d, x, y),
+            ("h", &[]) => p.close(),
+            _ => {
+                let value: f32 = word.parse().map_err(|_| wrong())?;
+                if value.is_nan() || value.abs() > 1e7 || n.len() == 6 {
+                    return Err(wrong());
+                }
+                n.push(value);
+                continue;
+            }
+        }
+        n.clear();
+    }
+    if !n.is_empty() {
+        return Err(wrong());
+    }
+    match p.finish() {
+        Some(path) => fill(dst, &path, color),
+        None => Ok(()),
+    }
+}
+
 pub fn circle(dst: &mut Pixels, x: f32, y: f32, radius: f32, color: [u8; 4]) -> Result<()> {
     if !(x.is_finite() && y.is_finite() && radius.is_finite() && radius > 0.0) {
         return Err(Error::invalid(
