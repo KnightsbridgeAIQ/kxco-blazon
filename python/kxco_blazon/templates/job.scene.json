@@ -1,0 +1,50 @@
+{
+  "about": "Job advert",
+  "look": {
+    "paper": "#F2F7F5", "ink": "#12352F", "accent": "#0F8A6C", "muted": "#52706A", "heading": "archivo-black",
+    "body": "inter"
+  },
+  "fields": {
+    "company": "Employer", "label": { "about": "Line above the job", "default": "We're hiring" }, "role": "Job title",
+    "place": "Where", "terms": { "about": "Hours or contract", "default": "" },
+    "pay": { "about": "Pay", "default": "" }, "detail": { "about": "One sentence on the job", "default": "" },
+    "apply": "How and by when to apply"
+  },
+  "size": [1080, 1080],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [0, 800, 1080, 280], "color": "$ink" },
+    {
+      "type": "text", "box": [80, 80, 660, 60], "text": "{{company}}", "size": 40, "font": "$heading",
+      "color": "$accent-on-paper", "lines": 1
+    },
+    { "type": "image", "path": "$logo", "box": [780, 66, 220, 90] },
+    {
+      "type": "stack", "box": [80, 200, 920, 540], "valign": "middle",
+      "items": [
+        { "type": "text", "text": "{{label}}", "size": 48, "font": "$body", "color": "$muted" },
+        {
+          "type": "text", "text": "{{role}}", "size": 150, "font": "$heading", "color": "$ink", "fit": true,
+          "line_height": 0.92
+        },
+        { "type": "text", "text": "{{detail}}", "size": 38, "font": "$body", "color": "$muted", "line_height": 1.1 },
+        {
+          "type": "pills", "items": ["{{place}}", "{{terms}}", "{{pay}}"], "size": 34, "font": "$body",
+          "fill": "$accent@22", "color": "$ink", "space": 48
+        }
+      ],
+      "gap": 36
+    },
+    {
+      "type": "stack", "box": [80, 840, 920, 200], "valign": "middle", "direction": "across",
+      "items": [
+        {
+          "type": "stack",
+          "items": [{"type": "text", "text": "{{apply}}", "size": 50, "font": "$heading", "color": "$paper"}]
+        },
+        { "type": "icon", "name": "arrow-right", "width": 80, "height": 80, "color": "$paper", "style": "bold" }
+      ],
+      "align": "spread", "gap": 40
+    }
+  ]
+}

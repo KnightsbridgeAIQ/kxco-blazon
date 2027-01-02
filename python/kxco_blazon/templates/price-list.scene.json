@@ -1,0 +1,108 @@
+{
+  "about": "Price list of three to eight things, for a salon, garage or class",
+  "look": {
+    "paper": "#F7F1EA", "ink": "#2C2320", "accent": "#A0522D", "muted": "#7B6C63", "heading": "fraunces-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "name": "Business", "headline": { "about": "Headline", "default": "Prices" }, "item_1": "Service 1",
+    "price_1": "Its price", "item_2": "Service 2", "price_2": "Its price", "item_3": "Service 3",
+    "price_3": "Its price", "item_4": { "about": "Service 4", "default": "" },
+    "price_4": { "about": "Its price", "default": "" }, "item_5": { "about": "Service 5", "default": "" },
+    "price_5": { "about": "Its price", "default": "" }, "item_6": { "about": "Service 6", "default": "" },
+    "price_6": { "about": "Its price", "default": "" }, "item_7": { "about": "Service 7", "default": "" },
+    "price_7": { "about": "Its price", "default": "" }, "item_8": { "about": "Service 8", "default": "" },
+    "price_8": { "about": "Its price", "default": "" },
+    "note": { "about": "Line at the bottom, such as how to book", "default": "" }
+  },
+  "size": [1080, 1350],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [0, 0, 36, 1350], "color": "$accent" },
+    {
+      "type": "stack", "box": [120, 110, 690, 250],
+      "items": [
+        { "type": "text", "text": "{{name}}", "size": 42, "font": "$heading", "color": "$accent-on-paper" },
+        {
+          "type": "text", "text": "{{headline}}", "size": 150, "font": "$heading", "color": "$ink", "fit": true,
+          "lines": 1
+        }
+      ],
+      "gap": 36
+    },
+    { "type": "image", "path": "$logo", "box": [830, 110, 160, 110] },
+    {
+      "type": "stack", "box": [120, 440, 870, 720], "valign": "spread",
+      "items": [
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "text", "text": "{{item_1}}", "size": 50, "font": "$body", "color": "$ink" },
+            { "type": "text", "text": "{{price_1}}", "size": 50, "font": "$heading", "color": "$accent-on-paper" }
+          ],
+          "align": "spread", "gap": 40
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "text", "text": "{{item_2}}", "size": 50, "font": "$body", "color": "$ink" },
+            { "type": "text", "text": "{{price_2}}", "size": 50, "font": "$heading", "color": "$accent-on-paper" }
+          ],
+          "align": "spread", "gap": 40
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "text", "text": "{{item_3}}", "size": 50, "font": "$body", "color": "$ink" },
+            { "type": "text", "text": "{{price_3}}", "size": 50, "font": "$heading", "color": "$accent-on-paper" }
+          ],
+          "align": "spread", "gap": 40
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "text", "text": "{{item_4}}", "size": 50, "font": "$body", "color": "$ink" },
+            { "type": "text", "text": "{{price_4}}", "size": 50, "font": "$heading", "color": "$accent-on-paper" }
+          ],
+          "align": "spread", "gap": 40
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "text", "text": "{{item_5}}", "size": 50, "font": "$body", "color": "$ink" },
+            { "type": "text", "text": "{{price_5}}", "size": 50, "font": "$heading", "color": "$accent-on-paper" }
+          ],
+          "align": "spread", "gap": 40
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "text", "text": "{{item_6}}", "size": 50, "font": "$body", "color": "$ink" },
+            { "type": "text", "text": "{{price_6}}", "size": 50, "font": "$heading", "color": "$accent-on-paper" }
+          ],
+          "align": "spread", "gap": 40
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "text", "text": "{{item_7}}", "size": 50, "font": "$body", "color": "$ink" },
+            { "type": "text", "text": "{{price_7}}", "size": 50, "font": "$heading", "color": "$accent-on-paper" }
+          ],
+          "align": "spread", "gap": 40
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            { "type": "text", "text": "{{item_8}}", "size": 50, "font": "$body", "color": "$ink" },
+            { "type": "text", "text": "{{price_8}}", "size": 50, "font": "$heading", "color": "$accent-on-paper" }
+          ],
+          "align": "spread", "gap": 40
+        }
+      ]
+    },
+    {
+      "type": "text", "box": [120, 1220, 870, 60], "text": "{{note}}", "size": 36, "font": "$body", "color": "$muted",
+      "lines": 1
+    }
+  ]
+}

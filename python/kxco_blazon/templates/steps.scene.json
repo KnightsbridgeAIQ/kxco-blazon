@@ -1,0 +1,144 @@
+{
+  "about": "How something is done, in three to five steps",
+  "look": {
+    "paper": "#F3F8F4", "ink": "#16302B", "accent": "#E4572E", "muted": "#4F6A63", "heading": "space-grotesk-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "headline": "What the steps lead to", "step_1": "Step 1",
+    "detail_1": { "about": "A few words on it", "default": "" }, "step_2": "Step 2",
+    "detail_2": { "about": "A few words on it", "default": "" }, "step_3": "Step 3",
+    "detail_3": { "about": "A few words on it", "default": "" }, "step_4": { "about": "Step 4", "default": "" },
+    "detail_4": { "about": "A few words on it", "default": "" }, "step_5": { "about": "Step 5", "default": "" },
+    "detail_5": { "about": "A few words on it", "default": "" },
+    "footer": { "about": "Source or web address", "default": "" }
+  },
+  "size": [1080, 1350],
+  "background": "$paper",
+  "elements": [
+    {
+      "type": "text", "box": [90, 100, 900, 220], "text": "{{headline}}", "size": 100, "font": "$heading",
+      "color": "$ink", "fit": true, "line_height": 0.95, "trim": true
+    },
+    { "type": "rect", "box": [90, 370, 900, 4], "color": "$ink" },
+    {
+      "type": "stack", "box": [90, 430, 900, 770], "valign": "spread",
+      "items": [
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            {
+              "type": "stack",
+              "items": [{"type": "text", "text": "1", "size": 44, "font": "$heading", "color": "$on-accent"}],
+              "width": 92, "height": 92, "fill": "$accent", "radius": 46, "align": "center", "valign": "middle"
+            },
+            {
+              "type": "stack",
+              "items": [
+                { "type": "text", "text": "{{step_1}}", "size": 52, "font": "$heading", "color": "$ink" },
+                {
+                  "type": "text", "text": "{{detail_1}}", "size": 36, "font": "$body", "color": "$muted",
+                  "line_height": 1.1
+                }
+              ],
+              "gap": 24
+            }
+          ],
+          "gap": 40, "valign": "middle"
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            {
+              "type": "stack",
+              "items": [{"type": "text", "text": "2", "size": 44, "font": "$heading", "color": "$on-accent"}],
+              "width": 92, "height": 92, "fill": "$accent", "radius": 46, "align": "center", "valign": "middle"
+            },
+            {
+              "type": "stack",
+              "items": [
+                { "type": "text", "text": "{{step_2}}", "size": 52, "font": "$heading", "color": "$ink" },
+                {
+                  "type": "text", "text": "{{detail_2}}", "size": 36, "font": "$body", "color": "$muted",
+                  "line_height": 1.1
+                }
+              ],
+              "gap": 24
+            }
+          ],
+          "gap": 40, "valign": "middle"
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            {
+              "type": "stack",
+              "items": [{"type": "text", "text": "3", "size": 44, "font": "$heading", "color": "$on-accent"}],
+              "width": 92, "height": 92, "fill": "$accent", "radius": 46, "align": "center", "valign": "middle"
+            },
+            {
+              "type": "stack",
+              "items": [
+                { "type": "text", "text": "{{step_3}}", "size": 52, "font": "$heading", "color": "$ink" },
+                {
+                  "type": "text", "text": "{{detail_3}}", "size": 36, "font": "$body", "color": "$muted",
+                  "line_height": 1.1
+                }
+              ],
+              "gap": 24
+            }
+          ],
+          "gap": 40, "valign": "middle"
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            {
+              "type": "stack",
+              "items": [{"type": "text", "text": "4", "size": 44, "font": "$heading", "color": "$on-accent"}],
+              "width": 92, "height": 92, "fill": "$accent", "radius": 46, "align": "center", "valign": "middle"
+            },
+            {
+              "type": "stack",
+              "items": [
+                { "type": "text", "text": "{{step_4}}", "size": 52, "font": "$heading", "color": "$ink" },
+                {
+                  "type": "text", "text": "{{detail_4}}", "size": 36, "font": "$body", "color": "$muted",
+                  "line_height": 1.1
+                }
+              ],
+              "gap": 24
+            }
+          ],
+          "gap": 40, "valign": "middle"
+        },
+        {
+          "type": "stack", "direction": "across",
+          "items": [
+            {
+              "type": "stack",
+              "items": [{"type": "text", "text": "5", "size": 44, "font": "$heading", "color": "$on-accent"}],
+              "width": 92, "height": 92, "fill": "$accent", "radius": 46, "align": "center", "valign": "middle"
+            },
+            {
+              "type": "stack",
+              "items": [
+                { "type": "text", "text": "{{step_5}}", "size": 52, "font": "$heading", "color": "$ink" },
+                {
+                  "type": "text", "text": "{{detail_5}}", "size": 36, "font": "$body", "color": "$muted",
+                  "line_height": 1.1
+                }
+              ],
+              "gap": 24
+            }
+          ],
+          "gap": 40, "valign": "middle"
+        }
+      ]
+    },
+    {
+      "type": "text", "box": [90, 1250, 900, 50], "text": "{{footer}}", "size": 32, "font": "$body",
+      "color": "$muted", "lines": 1
+    }
+  ]
+}

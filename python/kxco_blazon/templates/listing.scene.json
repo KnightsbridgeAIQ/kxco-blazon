@@ -1,0 +1,77 @@
+{
+  "about": "House, flat or car for sale or to let, with or without a photo",
+  "look": {
+    "paper": "#FAF8F4", "ink": "#1F2A24", "accent": "#8A6A32", "muted": "#67706A", "heading": "fraunces-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "status": { "about": "Label", "default": "For sale" }, "headline": "What it is", "address": "Where",
+    "price": "Price", "photo": { "about": "Picture file", "default": "" },
+    "fact_1": "First thing to know, in a word or two", "fact_2": "Second", "fact_3": "Third",
+    "icon_1": { "about": "Icon for the first", "default": "check-circle" },
+    "icon_2": { "about": "Icon for the second", "default": "check-circle" },
+    "icon_3": { "about": "Icon for the third", "default": "check-circle" },
+    "icon": { "about": "Icon, if there is no photo", "default": "house-line" }
+  },
+  "size": [1080, 1350],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [0, 0, 1080, 640], "color": "$ink" },
+    { "type": "circle", "center": [540, 330], "radius": 220, "color": "$accent@70" },
+    { "type": "icon", "name": "{{icon}}", "box": [400, 190, 280, 280], "color": "$paper" },
+    { "type": "image", "path": "{{photo}}", "box": [0, 0, 1080, 640], "fit": "cover" },
+    {
+      "type": "stack", "box": [80, 70, 500, 100],
+      "items": [
+        {
+          "type": "stack",
+          "items": [{"type": "text", "text": "{{status}}", "size": 34, "font": "$heading", "color": "$on-accent"}],
+          "fill": "$accent", "radius": 12, "pad": [28, 20], "width": "fit"
+        }
+      ]
+    },
+    {
+      "type": "stack", "box": [80, 720, 920, 310],
+      "items": [
+        {
+          "type": "text", "text": "{{price}}", "size": 112, "font": "$heading", "color": "$ink", "fit": true,
+          "lines": 1
+        },
+        { "type": "text", "text": "{{headline}}", "size": 50, "font": "$heading", "color": "$accent-on-paper" },
+        { "type": "text", "text": "{{address}}", "size": 42, "font": "$body", "color": "$muted" }
+      ],
+      "gap": 36
+    },
+    { "type": "rect", "box": [80, 1068, 920, 2], "color": "$ink@40" },
+    {
+      "type": "stack", "box": [80, 1110, 920, 170], "direction": "across",
+      "items": [
+        {
+          "type": "stack",
+          "items": [
+            { "type": "icon", "name": "{{icon_1}}", "width": 64, "height": 64, "color": "$accent-on-paper" },
+            { "type": "text", "text": "{{fact_1}}", "size": 34, "font": "$body", "color": "$ink" }
+          ],
+          "gap": 24, "align": "center", "width": 260
+        },
+        {
+          "type": "stack",
+          "items": [
+            { "type": "icon", "name": "{{icon_2}}", "width": 64, "height": 64, "color": "$accent-on-paper" },
+            { "type": "text", "text": "{{fact_2}}", "size": 34, "font": "$body", "color": "$ink" }
+          ],
+          "gap": 24, "align": "center", "width": 260
+        },
+        {
+          "type": "stack",
+          "items": [
+            { "type": "icon", "name": "{{icon_3}}", "width": 64, "height": 64, "color": "$accent-on-paper" },
+            { "type": "text", "text": "{{fact_3}}", "size": 34, "font": "$body", "color": "$ink" }
+          ],
+          "gap": 24, "align": "center", "width": 260
+        }
+      ],
+      "align": "spread", "gap": 20
+    }
+  ]
+}

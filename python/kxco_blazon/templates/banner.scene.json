@@ -1,0 +1,40 @@
+{
+  "about": "Wide banner for a website or header",
+  "look": {
+    "paper": "#FFFFFF", "ink": "#10243E", "accent": "#14B88A", "muted": "#5A6A7E", "heading": "inter-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "name": "Product or organisation", "headline": "What it does", "action": { "about": "Button", "default": "" },
+    "photo": { "about": "Picture file", "default": "" },
+    "icon": { "about": "Icon, if there is no photo", "default": "sparkle" }
+  },
+  "size": [1600, 500],
+  "background": "$ink",
+  "elements": [
+    { "type": "circle", "center": [1390, 250], "radius": 330, "color": "$accent@40" },
+    { "type": "circle", "center": [1390, 250], "radius": 220, "color": "$accent" },
+    { "type": "icon", "name": "{{icon}}", "box": [1275, 135, 230, 230], "color": "$on-accent" },
+    { "type": "image", "path": "{{photo}}", "box": [1060, 0, 540, 500], "fit": "cover" },
+    {
+      "type": "stack", "box": [90, 50, 880, 400], "valign": "middle",
+      "items": [
+        { "type": "text", "text": "{{name}}", "size": 40, "font": "$heading", "color": "$accent-on-ink" },
+        {
+          "type": "text", "text": "{{headline}}", "size": 78, "font": "$heading", "color": "$paper", "fit": true,
+          "line_height": 0.98
+        },
+        {
+          "type": "stack",
+          "items": [
+            {
+              "type": "text", "text": "{{action}}", "size": 32, "font": "$heading", "color": "$on-accent", "lines": 1
+            }
+          ],
+          "fill": "$accent", "radius": 34, "pad": [42, 22], "width": "fit", "space": 46
+        }
+      ],
+      "gap": 34
+    }
+  ]
+}

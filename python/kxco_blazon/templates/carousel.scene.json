@@ -1,0 +1,41 @@
+{
+  "about": "One slide of a carousel or list post; draw a set with batch, one row a slide",
+  "look": {
+    "paper": "#F6F3FF", "ink": "#221A45", "accent": "#7C3AED", "muted": "#635C80", "heading": "archivo-black",
+    "body": "inter"
+  },
+  "fields": {
+    "number": { "about": "Number of the slide, large", "default": "" }, "headline": "The point, in a few words",
+    "detail": { "about": "One or two sentences", "default": "" },
+    "footer": { "about": "Name or web address", "default": "" },
+    "next": { "about": "Icon in the corner", "default": "arrow-right" }
+  },
+  "size": [1080, 1350],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [0, 0, 1080, 24], "color": "$accent" },
+    {
+      "type": "stack", "box": [90, 130, 900, 980], "valign": "middle",
+      "items": [
+        {
+          "type": "text", "text": "{{number}}", "size": 260, "font": "$heading", "color": "$accent-on-paper",
+          "fit": true, "lines": 1
+        },
+        {
+          "type": "text", "text": "{{headline}}", "size": 120, "font": "$heading", "color": "$ink", "fit": true,
+          "line_height": 0.95, "space": 80
+        },
+        {
+          "type": "text", "text": "{{detail}}", "size": 50, "font": "$body", "color": "$muted", "line_height": 1.15,
+          "space": 66
+        }
+      ]
+    },
+    {
+      "type": "text", "box": [90, 1200, 700, 80], "text": "{{footer}}", "size": 36, "font": "$body",
+      "color": "$muted", "lines": 1, "valign": "middle"
+    },
+    { "type": "circle", "center": [940, 1235], "radius": 50, "color": "$accent" },
+    { "type": "icon", "name": "{{next}}", "box": [914, 1209, 52, 52], "color": "$on-accent", "style": "bold" }
+  ]
+}

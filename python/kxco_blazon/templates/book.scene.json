@@ -1,0 +1,49 @@
+{
+  "about": "Cover of a novel or other book",
+  "look": {
+    "paper": "#F7E9D0", "ink": "#15323F", "accent": "#E2704A", "muted": "#5E7078", "heading": "fraunces-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "title": "Title", "kind": { "about": "What it is", "default": "A novel" }, "author": "Author",
+    "praise": { "about": "A line of real praise, with its source", "default": "" }
+  },
+  "size": [1600, 2400],
+  "background": { "from": "$paper", "to": "$accent", "angle": 90 },
+  "elements": [
+    { "type": "circle", "center": [800, 1310], "radius": 290, "color": "$paper" },
+    {
+      "type": "polygon", "smooth": true,
+      "points": [[-200, 2700], [-200, 1560], [250, 1400], [700, 1540], [1200, 1380], [1800, 1560], [1800, 2700]],
+      "color": "$accent", "to": "$ink"
+    },
+    {
+      "type": "polygon", "smooth": true,
+      "points": [[-200, 2800], [-200, 1800], [300, 1760], [800, 1620], [1300, 1760], [1850, 1640], [1850, 2800]],
+      "color": "$ink@C0"
+    },
+    {
+      "type": "polygon", "smooth": true,
+      "points": [[-200, 2900], [-200, 1950], [400, 2010], [900, 1890], [1400, 1980], [1850, 1900], [1850, 2900]],
+      "color": "$ink"
+    },
+    {
+      "type": "stack", "box": [140, 170, 1320, 860], "align": "center",
+      "items": [
+        {
+          "type": "text", "text": "{{title}}", "size": 330, "font": "$heading", "color": "$ink", "fit": true,
+          "line_height": 0.88, "balance": true
+        },
+        { "type": "text", "text": "{{kind}}", "size": 64, "font": "$body", "color": "$ink", "space": 100 },
+        {
+          "type": "text", "text": "{{praise}}", "size": 46, "font": "$body", "color": "$ink", "space": 50,
+          "balance": true
+        }
+      ]
+    },
+    {
+      "type": "text", "box": [140, 2060, 1320, 190], "text": "{{author}}", "size": 120, "font": "$heading",
+      "color": "$paper", "fit": true, "lines": 1, "align": "center", "valign": "bottom", "trim": true
+    }
+  ]
+}

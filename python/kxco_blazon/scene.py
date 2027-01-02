@@ -1341,7 +1341,7 @@ def render(
         raise top.fail("this is a template; fill it in first (--set name=value)")
     if "versions" in scene:
         raise top.fail("the scene has several versions; pick one with template.versions()")
-    top.check_keys(("size", "background", "elements"), ("animation",))
+    top.check_keys(("size", "background", "elements"), ("animation", "about", "look"))
     width, height = (round(v) for v in top.numbers("size", 2))
     if not (1 <= width <= MAX_SIDE and 1 <= height <= MAX_SIDE):
         raise top.fail(f"'size' is [width, height], each from 1 to {MAX_SIDE}")
@@ -1353,8 +1353,10 @@ def render(
     if len(elements) > MAX_ELEMENTS:
         raise top.fail(f"at most {MAX_ELEMENTS} elements, got {len(elements)}")
 
-    kit = brand or PLAIN
     try:
+        # Checked even where the kit decides, so that a scene is not right only by luck.
+        plain = PLAIN.with_look(scene.get("look", {}))
+        kit = brand or plain
         scene, broken = kit.apply(scene)
     except BrandError as e:
         raise SceneError(str(e)) from None

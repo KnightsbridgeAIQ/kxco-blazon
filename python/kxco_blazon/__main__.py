@@ -296,18 +296,20 @@ def _verify(argv: Sequence[str]) -> int:
 def _new(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="kxco-blazon new",
-        description="Copy a ready-made template to edit, or list them all.",
+        description="Copy a ready-made template to edit, show its fields, or list them all.",
     )
     parser.add_argument("template", nargs="?", help="name of the template")
     parser.add_argument("scene", nargs="?", help="scene file to write")
     args = parser.parse_args(argv)
-    for name in [args.template] if args.template else template.included():
-        scene = template.load(name)
-        width, height = scene["size"]
-        print(f"{name} ({width}x{height})")
-        for key, entry in template.fields(scene).items():
-            default = f" [{entry['default']}]" if "default" in entry else ""
-            print(f"  {key}: {entry.get('about', '')}{default}")
+    if not args.template:
+        print("\n".join(template.listing()))
+        return 0
+    scene = template.load(args.template)
+    print(f"{args.template} ({scene['size'][0]}x{scene['size'][1]})")
+    for key, entry in template.fields(scene).items():
+        default = entry.get("default")
+        may = "" if default is None else f" [{default}]" if default else " [optional]"
+        print(f"  {key}: {entry.get('about', '')}{may}")
     if args.scene:
         with open(args.scene, "xb") as f:
             f.write((template.FOLDER / f"{args.template}.scene.json").read_bytes())

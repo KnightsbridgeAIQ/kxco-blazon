@@ -4,6 +4,9 @@ A template lists its blanks under ``fields``, each with a line about what goes
 there, or with a default::
 
     "fields": {"name": "Who it is for", "place": {"about": "City", "default": "London"}}
+
+What is filled in with nothing is left out of the picture, so a default of ``""`` makes
+a field optional.
 """
 
 from __future__ import annotations
@@ -14,10 +17,14 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-__all__ = ["TemplateError", "fields", "fill", "included", "load", "mirror", "versions"]
+__all__ = ["TemplateError", "fields", "fill", "included", "listing", "load", "mirror", "versions"]
 
 BLANK = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 MAX_VERSIONS = 20
+#: What an element is pointless without.
+CONTENT = {"text": ("text",), "image": ("path",), "icon": ("name",), "qr": ("text",), "path": ("d",)}
+#: What does not stand by itself in a stack.
+DECORATION = ("rect", "icon")
 FOLDER = Path(__file__).parent / "templates"
 
 
@@ -36,6 +43,16 @@ def load(name: str) -> dict[str, Any]:
         raise TemplateError(f"no template {name[:60]!r}; there are: {', '.join(included())}")
     scene: dict[str, Any] = json.loads((FOLDER / f"{name}.scene.json").read_text("utf-8"))
     return scene
+
+
+def listing() -> list[str]:
+    """One line on each of them: name, size, other versions and what it is for."""
+    out = []
+    for name in included():
+        scene = load(name)
+        more = f"; also {', '.join(scene['versions'])}" if "versions" in scene else ""
+        out.append(f"{name} ({scene['size'][0]}x{scene['size'][1]}{more}): {scene.get('about', '')}")
+    return out
 
 
 def fields(scene: Mapping[str, Any]) -> dict[str, dict[str, str]]:
@@ -61,7 +78,12 @@ def fields(scene: Mapping[str, Any]) -> dict[str, dict[str, str]]:
 
 
 def fill(scene: Mapping[str, Any], values: Mapping[str, str]) -> dict[str, Any]:
-    """Put ``values`` into a template. Text only: a value cannot add elements."""
+    """Put ``values`` into a template. Text only: a value cannot add elements.
+
+    Elements whose text, picture or icon comes out empty are left out. So are stacks that
+    lost something and have only rules and icons left, and rows, across, with nothing left
+    that was filled in: a label or a tick does not stay behind by itself.
+    """
     known = fields(scene)
     unknown = [k for k in values if k not in known]
     if unknown:
@@ -89,7 +111,65 @@ def fill(scene: Mapping[str, Any], values: Mapping[str, str]) -> dict[str, Any]:
             raise TemplateError(f"the blank {match[0][:60]} is not listed under 'fields'")
         return text[match[1]]
 
-    return {k: put(v) for k, v in scene.items() if k != "fields"}
+    def filled(raw: Any, done: Any) -> bool:
+        """Whether an element shows something that was filled in, icons aside."""
+        if not isinstance(raw, Mapping) or raw.get("type") in DECORATION:
+            return False
+        if raw.get("type") == "stack" and isinstance(raw.get("items"), list):
+            return any(filled(r, d) for r, d in zip(raw["items"], done["items"]))
+        return bool(BLANK.search(json.dumps(raw)))
+
+    def emptied(raw: Any, done: Any, depth: int = 0) -> bool:
+        """Whether an element lost its content. Takes such items out of stacks."""
+        if not isinstance(raw, Mapping) or depth > 20:
+            return False
+        for key in CONTENT.get(str(raw.get("type")), ()):
+            if isinstance(raw.get(key), str) and BLANK.search(raw[key]) and not done[key].strip():
+                return True
+        items = raw.get("items")
+        if not isinstance(items, list):
+            return False
+        if raw.get("type") == "pills":
+            left = [
+                (r, d)
+                for r, d in zip(items, done["items"])
+                if not isinstance(r, str) or d.strip() or not r.strip()
+            ]
+        elif raw.get("type") == "stack":
+            left = [(r, d) for r, d in zip(items, done["items"]) if not emptied(r, d, depth + 1)]
+        else:
+            return False
+        if len(left) == len(items):
+            return False
+        across = raw.get("direction") == "across"
+        keep = [not across and not (isinstance(r, Mapping) and r.get("type") in DECORATION) for r, _ in left]
+        bare = not any(keep) and not any(filled(r, d) for r, d in left)
+        done["items"] = [d for _, d in left]
+        return bare
+
+    out = {k: put(v) for k, v in scene.items() if k != "fields"}
+    before = scene.get("elements")
+    if not isinstance(before, list):
+        return out
+    kinds = {}
+    out["elements"] = kept = []
+    for raw, done in zip(before, put(before)):
+        gone = emptied(raw, done)
+        if isinstance(raw, Mapping) and isinstance(raw.get("id"), str):
+            kinds[raw["id"]] = None if gone else raw.get("type")
+        if not gone:
+            kept.append(done)
+    spec = scene.get("versions")
+    for name, version in spec.items() if isinstance(spec, Mapping) else ():
+        changes = version.get("elements") if isinstance(version, Mapping) else None
+        if isinstance(changes, Mapping):
+            made = out["versions"][name]["elements"]
+            for key, raw in changes.items():
+                if key in kinds and kinds[key] is None:
+                    del made[key]
+                elif isinstance(raw, Mapping) and emptied({**raw, "type": kinds.get(key)}, made[key]):
+                    made[key] = None
+    return out
 
 
 def versions(scene: Mapping[str, Any]) -> dict[str, dict[str, Any]]:

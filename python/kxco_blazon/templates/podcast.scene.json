@@ -1,0 +1,34 @@
+{
+  "about": "Podcast or playlist cover",
+  "look": {
+    "paper": "#FFF4E4", "ink": "#1D1A3A", "accent": "#FF6B4A", "muted": "#6A6685", "heading": "archivo-black",
+    "body": "space-grotesk"
+  },
+  "fields": {
+    "name": "Name of the show", "hosts": "Who presents it", "label": { "about": "Small label", "default": "Podcast" },
+    "icon": { "about": "Icon", "default": "microphone" }
+  },
+  "size": [1500, 1500],
+  "background": "$accent",
+  "elements": [
+    { "type": "circle", "center": [1180, 380], "radius": 760, "color": "$ink@18" },
+    { "type": "circle", "center": [1180, 380], "radius": 560, "color": "$ink@20" },
+    { "type": "circle", "center": [1180, 380], "radius": 360, "color": "$ink" },
+    { "type": "icon", "name": "{{icon}}", "box": [1000, 200, 360, 360], "color": "$paper" },
+    {
+      "type": "text", "box": [110, 120, 560, 80], "text": "{{label}}", "size": 56, "font": "$heading",
+      "color": "$on-accent", "lines": 1
+    },
+    {
+      "type": "stack", "box": [110, 700, 1280, 690], "valign": "bottom",
+      "items": [
+        {
+          "type": "text", "text": "{{name}}", "size": 330, "font": "$heading", "color": "$on-accent", "fit": true,
+          "line_height": 0.86
+        },
+        { "type": "text", "text": "{{hosts}}", "size": 68, "font": "$body", "color": "$on-accent" }
+      ],
+      "gap": 90
+    }
+  ]
+}

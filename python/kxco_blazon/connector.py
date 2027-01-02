@@ -171,14 +171,7 @@ class Connector:
     def template(self, name: str | None = None) -> list[Json]:
         if name is not None:
             return [_say(json.dumps(template.load(name), ensure_ascii=False, indent=1))]
-        lines = []
-        for known in template.included():
-            scene = template.load(known)
-            lines.append(f"{known} ({scene['size'][0]}x{scene['size'][1]})")
-            for key, entry in template.fields(scene).items():
-                default = f" [{entry['default']}]" if "default" in entry else ""
-                lines.append(f"  {key}: {entry.get('about', '')}{default}")
-        return [_say("\n".join(lines))]
+        return [_say("\n".join(template.listing()))]
 
     def icons(self, about: str) -> list[Json]:
         found = _icons.search(about[:200])

@@ -13,7 +13,7 @@ import json
 import os
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +56,8 @@ class Brand:
     #: and ``min_text`` (pixels).
     rules: dict[str, Any] = field(default_factory=dict)
     folder: Path | None = None
+    #: Stands in where there is no kit. It has no logo, and a scene may set its values.
+    plain: bool = False
 
     @classmethod
     def load(cls, folder: str | Path, *, signer: str | None = None) -> Brand:
@@ -141,6 +143,24 @@ class Brand:
 
     # Use
 
+    def with_look(self, look: Any) -> Brand:
+        """The kit with the values a scene asks for under ``look``."""
+        known = (*self.colors, *self.fonts)
+        if not isinstance(look, Mapping) or not all(isinstance(v, str) for v in look.values()):
+            raise BrandError(f"scene: 'look' must be an object with any of {', '.join(known)}, as text")
+        for name, value in look.items():
+            if name not in known:
+                raise BrandError(f"scene: 'look' has no {str(name)[:60]!r}; it takes {', '.join(known)}")
+            if name in self.colors and not re.fullmatch("#[0-9A-Fa-f]{6}", value):
+                raise BrandError(f"scene: 'look' {name!r} must be a colour such as #2F5D8C")
+            if value.startswith("$"):
+                raise BrandError(f"scene: 'look' {name!r} must name a font")
+        return replace(
+            self,
+            colors={k: look.get(k, v) for k, v in self.colors.items()},
+            fonts={k: look.get(k, v) for k, v in self.fonts.items()},
+        )
+
     def _look_up(self, what: str, table: Mapping[str, str], name: str, where: str) -> str:
         if name in table:
             return table[name]
@@ -152,7 +172,25 @@ class Brand:
         match = TOKEN.fullmatch(value) if isinstance(value, str) else None
         if not match:
             return value
-        return self._look_up("colour", self.colors, match[1], where) + (match[2] or "")
+        return self._look_up("colour", self._palette(), match[1], where) + (match[2] or "")
+
+    def _palette(self) -> dict[str, str]:
+        """The colours, with those that depend on what is behind them.
+
+        A design cannot know whether a kit's accent is light or dark. ``on-accent`` is
+        ``paper`` or ``ink``, whichever reads better on the accent. ``accent-on-ink``
+        and ``accent-on-paper`` are the accent, or the other one where it would not stand out. A kit may set them.
+        """
+        try:
+            paper, ink, accent = (self.colors[k] for k in ("paper", "ink", "accent"))
+        except KeyError:
+            return self.colors
+        made = {
+            "on-accent": max((paper, ink), key=lambda c: _contrast(c, accent)),
+            "accent-on-ink": accent if _contrast(accent, ink) >= 3 else paper,
+            "accent-on-paper": accent if _contrast(accent, paper) >= 3 else ink,
+        }
+        return made | self.colors
 
     def apply(self, scene: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
         """Replace the ``$`` names in a scene. Also lists where it breaks the rules.
@@ -233,7 +271,7 @@ class Brand:
                         broken.append(f"{where}: {key} {str(used)[:60]!r} is not a {self.name} font")
             path = el.get("path")
             if isinstance(path, str) and path.startswith("$"):
-                if self is PLAIN:
+                if self.plain:
                     return SKIP  # a plain picture has no logo
                 el["path"] = self._look_up("image", self.images, path[1:], where)
                 if path == "$logo":
@@ -251,7 +289,18 @@ PLAIN = Brand(
     "the plain kit",
     {"paper": "#FFFFFF", "ink": "#14181F", "accent": "#2F5D8C", "muted": "#5A6270"},
     {"heading": "inter-bold", "body": "inter"},
+    plain=True,
 )
+
+
+def _contrast(one: str, other: str) -> float:
+    def light(color: str) -> float:
+        parts = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    low, high = sorted((light(one), light(other)))
+    return (high + 0.05) / (low + 0.05)
 
 
 def _read(path: Path) -> bytes:

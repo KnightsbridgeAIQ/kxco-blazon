@@ -1,0 +1,45 @@
+{
+  "about": "Chart of amounts; put your own labels and values in the scene",
+  "look": {
+    "paper": "#FFFFFF", "ink": "#17202E", "accent": "#1F6FEB", "muted": "#5B6675", "heading": "inter-bold",
+    "body": "inter"
+  },
+  "fields": {
+    "headline": "What the chart shows, as a sentence",
+    "about": { "about": "What is measured, and in what", "default": "" },
+    "source": { "about": "Source and date", "default": "Sample data" }
+  },
+  "size": [1080, 1080],
+  "background": "$paper",
+  "elements": [
+    {
+      "id": "words", "type": "stack", "box": [80, 90, 920, 250],
+      "items": [
+        {
+          "type": "text", "text": "{{headline}}", "size": 76, "font": "$heading", "color": "$ink", "fit": true,
+          "line_height": 1
+        },
+        { "type": "text", "text": "{{about}}", "size": 36, "font": "$body", "color": "$muted" }
+      ],
+      "gap": 46
+    },
+    {
+      "id": "chart", "type": "bars", "box": [80, 400, 920, 500], "labels": ["North", "South", "East", "West"],
+      "values": [42, 31, 27, 12], "size": 36, "font": "$body", "color": "$accent", "ink": "$ink",
+      "highlight": ["North"], "rest": "$accent@60"
+    },
+    {
+      "id": "source", "type": "text", "box": [80, 970, 920, 44], "text": "{{source}}", "size": 30, "font": "$body",
+      "color": "$muted", "lines": 1
+    }
+  ],
+  "versions": {
+    "wide": {
+      "size": [1600, 840],
+      "elements": {
+        "words": { "box": [90, 80, 1420, 190] }, "chart": { "box": [90, 310, 1420, 390] },
+        "source": { "box": [90, 752, 1420, 44] }
+      }
+    }
+  }
+}

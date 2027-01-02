@@ -1,0 +1,77 @@
+{
+  "about": "Sale or discount, as a story and a square",
+  "look": {
+    "paper": "#FFFFFF", "ink": "#14213D", "accent": "#FFC300", "muted": "#5A6272", "heading": "anton",
+    "body": "inter-bold"
+  },
+  "fields": {
+    "shop": "Shop", "headline": "Headline, such as Winter sale",
+    "before": { "about": "Words before the offer", "default": "Up to" }, "offer": "The offer, such as 40% off",
+    "after": { "about": "What it applies to", "default": "" }, "ends": "When it ends, or where to go"
+  },
+  "size": [1080, 1920],
+  "background": "$ink",
+  "elements": [
+    {
+      "id": "slab", "type": "polygon", "points": [[0, 1500], [1080, 1330], [1080, 1920], [0, 1920]],
+      "color": "$accent"
+    },
+    {
+      "id": "shop", "type": "text", "box": [90, 290, 900, 70], "text": "{{shop}}", "size": 48, "font": "$body",
+      "color": "$paper", "lines": 1
+    },
+    {
+      "id": "words", "type": "stack", "box": [90, 400, 900, 900], "valign": "middle",
+      "items": [
+        {
+          "type": "text", "text": "{{headline}}", "size": 120, "font": "$heading", "color": "$paper", "fit": true,
+          "lines": 1
+        },
+        { "type": "text", "text": "{{before}}", "size": 60, "font": "$body", "color": "$accent-on-ink", "space": 60 },
+        {
+          "type": "text", "text": "{{offer}}", "size": 620, "font": "$heading", "color": "$accent-on-ink",
+          "fit": true, "lines": 1, "space": 36
+        },
+        {
+          "type": "text", "text": "{{after}}", "size": 64, "font": "$heading", "color": "$paper", "space": 44,
+          "balance": true
+        }
+      ]
+    },
+    {
+      "id": "ends", "type": "text", "box": [90, 1510, 900, 130], "text": "{{ends}}", "size": 84, "font": "$heading",
+      "color": "$on-accent", "fit": true, "lines": 1, "valign": "middle"
+    }
+  ],
+  "versions": {
+    "square": {
+      "size": [1080, 1080],
+      "elements": {
+        "slab": { "points": [[0, 910], [1080, 830], [1080, 1080], [0, 1080]] },
+        "shop": { "box": [80, 70, 920, 60], "size": 40 },
+        "words": {
+          "box": [80, 170, 920, 640],
+          "items": [
+            {
+              "type": "text", "text": "{{headline}}", "size": 81.6, "font": "$heading", "color": "$paper",
+              "fit": true, "lines": 1
+            },
+            {
+              "type": "text", "text": "{{before}}", "size": 40.8, "font": "$body", "color": "$accent-on-ink",
+              "space": 40.8
+            },
+            {
+              "type": "text", "text": "{{offer}}", "size": 421.6, "font": "$heading", "color": "$accent-on-ink",
+              "fit": true, "lines": 1, "space": 24.48
+            },
+            {
+              "type": "text", "text": "{{after}}", "size": 43.52, "font": "$heading", "color": "$paper",
+              "space": 29.92, "balance": true
+            }
+          ]
+        },
+        "ends": { "box": [80, 925, 920, 100], "size": 66 }
+      }
+    }
+  }
+}

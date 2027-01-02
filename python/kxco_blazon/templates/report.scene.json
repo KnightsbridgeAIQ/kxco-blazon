@@ -1,0 +1,60 @@
+{
+  "about": "Cover of a report or paper, A4",
+  "look": {
+    "paper": "#FFFFFF", "ink": "#0B2239", "accent": "#1F7A8C", "muted": "#5C6B7A", "heading": "archivo-black",
+    "body": "inter"
+  },
+  "fields": {
+    "title": "Title", "subtitle": { "about": "Subtitle", "default": "" }, "author": "Who publishes it",
+    "date": "Date"
+  },
+  "size": [1240, 1754],
+  "background": "$paper",
+  "elements": [
+    { "type": "rect", "box": [0, 0, 1240, 1060], "color": "$ink" },
+    {
+      "type": "path", "d": "M0 0H4V4A4 4 0 0 0 0 0Z", "view": [0, 0, 4, 4], "box": [620, 440, 310, 310],
+      "color": "$accent"
+    },
+    {
+      "type": "path", "d": "M0 4A4 4 0 0 1 4 0V4Z", "view": [0, 0, 4, 4], "box": [930, 440, 310, 310],
+      "color": "$paper@E0"
+    },
+    {
+      "type": "path", "d": "M0 0H4V4A4 4 0 0 1 0 0Z", "view": [0, 0, 4, 4], "box": [930, 750, 310, 310],
+      "color": "$accent"
+    },
+    {
+      "type": "path", "d": "M0 4A4 4 0 0 1 4 0V4Z", "view": [0, 0, 4, 4], "box": [620, 750, 310, 310],
+      "color": "$accent@80"
+    },
+    {
+      "type": "path", "d": "M0 4A4 4 0 0 1 4 0V4Z", "view": [0, 0, 4, 4], "box": [310, 750, 310, 310],
+      "color": "$paper@26"
+    },
+    {
+      "type": "path", "d": "M0 0H4V4A4 4 0 0 1 0 0Z", "view": [0, 0, 4, 4], "box": [930, 130, 310, 310],
+      "color": "$paper@26"
+    },
+    {
+      "type": "text", "box": [100, 110, 700, 60], "text": "{{date}}", "size": 40, "font": "$body", "color": "$paper",
+      "lines": 1
+    },
+    {
+      "type": "stack", "box": [100, 1140, 1040, 380], "valign": "top",
+      "items": [
+        {
+          "type": "text", "text": "{{title}}", "size": 124, "font": "$heading", "color": "$ink", "fit": true,
+          "line_height": 0.95
+        },
+        { "type": "text", "text": "{{subtitle}}", "size": 46, "font": "$body", "color": "$muted", "line_height": 1.1 }
+      ],
+      "gap": 44
+    },
+    {
+      "type": "text", "box": [100, 1590, 800, 70], "text": "{{author}}", "size": 42, "font": "$heading",
+      "color": "$accent-on-paper", "lines": 1, "valign": "bottom"
+    },
+    { "type": "image", "path": "$logo", "box": [920, 1560, 220, 100] }
+  ]
+}

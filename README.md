@@ -126,8 +126,13 @@ as a logo of your own.
 
 ## Brand kits and templates
 
+![Twenty-two of the included templates, filled in with sample text: posters, menus, price lists, charts, covers and more](https://raw.githubusercontent.com/KnightsbridgeAIQ/kxco-blazon/main/docs/templates.png)
+
+Thirty designs are included, each with its own colours and fonts. A brand kit replaces those with
+yours, and keeps text readable whether your accent colour is light or dark.
+
 ```bash
-kxco-blazon new certificate award.scene.json     # copy a template; `new` alone lists them
+kxco-blazon new certificate award.scene.json     # copy a template; `new` alone lists them all
 kxco-blazon award.scene.json award.png --brand ourbrand \
   --set name="Sample Person" --set reason="has completed the course" \
   --set issuer="Example Ltd" --set date="1 January 2027"
