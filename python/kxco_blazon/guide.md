@@ -244,7 +244,8 @@ user's own key.
 - Check: `python -m kxco_blazon verify x.png --signer <public-key.hex or fingerprint>`.
   Without `--signer` it cannot say whose seal it is.
 - `--record` also puts the seal's hash on Armature, KXCO's public ledger. That is
-  permanent and needs a licence, so do it only when the user asks for it.
+  permanent and needs a licence, so do it only when the user asks for it. Tell them that
+  it has not been tried on the live network yet.
 - The seal goes inside a PNG and into `x.png.seal.json`. Social media and most editors
   drop the one inside, so tell the user to keep that file with the original.
 - A copy saved again without loss still passes, but not with a colour profile, EXIF data or

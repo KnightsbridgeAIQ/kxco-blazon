@@ -8,7 +8,8 @@
   inside a PNG and in a file next to any format. `keygen`, `seal` and `verify` commands,
   `--seal` when drawing, and `kxco_blazon.seal` in Python. Envelopes and key folders
   are those of `kxco-pq-attest` and `kxco-pq-cli`.
-- `--record` puts a seal's hash on Armature, and `verify --chain` looks it up.
+- `--record` puts a seal's hash on Armature, and `verify --chain` looks it up. Recording has
+  not been tried on the live network yet, only against a test server.
 - `qr` element for QR codes, and `seal` element for a visible mark on sealed pictures.
 - Brand kits: a folder with colours, fonts, logo and rules, used with `--brand`. Scenes say
   `$accent`, `$heading` or `$logo`, and a picture that breaks the rules is refused. Kits
