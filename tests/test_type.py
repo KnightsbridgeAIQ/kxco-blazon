@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+import kxco_blazon.scene as blazon
 from kxco_blazon import AIImage
 from kxco_blazon.brand import Brand
 from kxco_blazon.pdf import Paper
@@ -242,6 +243,50 @@ def test_a_turned_picture(photo: Path) -> None:
     assert 100 < slant.to_numpy().max() < 140
     still = render(scene(image(rotate=360)), base=photo).image.to_numpy().astype(int)
     assert np.abs(still - render(scene(image()), base=photo).image.to_numpy()).max() <= 1
+
+
+def test_a_turned_picture_costs_what_is_seen_of_it(
+    photo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = []
+    real = blazon._turned
+
+    def spy(*args: Any) -> AIImage:
+        made.append(real(*args).size)
+        return real(*args)
+
+    monkeypatch.setattr(blazon, "_turned", spy)
+    huge = image(box=[-3900, -3900, 8190, 8190], rotate=45, radius=40)
+    render(scene(huge), base=photo)
+    assert made == [(600, 400)]
+    # What is seen counts towards the limit.
+    monkeypatch.setattr(blazon, "MAX_WORK", 600 * 400 * blazon.TURN_COST)
+    with pytest.raises(SceneError, match="too long to draw"):
+        render(scene(image(box=[-200, -300, 1000, 1000], fit="cover", rotate=45)), base=photo)
+
+
+@pytest.mark.parametrize("angle", [1, 45, 90, 200])
+def test_a_turned_picture_cut_by_the_edge_is_the_same_picture(photo: Path, angle: float) -> None:
+    el = {"rotate": angle, "radius": 30, "opacity": 0.7, "fit": "cover"}
+    whole = render(scene(image(box=[400, 400, 700, 500], **el), size=(1500, 1300)), base=photo)
+    cut = render(scene(image(box=[-100, -50, 700, 500], **el)), base=photo)
+    assert np.array_equal(cut.image.to_numpy(), whole.image.to_numpy()[450:850, 500:1100])
+
+
+def test_a_picture_turned_into_view(photo: Path) -> None:
+    # Its box lies above the canvas, but standing on end it reaches in.
+    el = image(box=[0, -150, 400, 100], fit="cover", rotate=90)
+    out = render(scene(el), base=photo)
+    assert out.warnings == [] and out.image.to_numpy().any()
+    assert "outside" in render(scene({**el, "rotate": 0}), base=photo).warnings[0]
+
+
+def test_round_corners_have_no_seams(photo: Path) -> None:
+    # Taller than one strip of the work.
+    el = image(box=[0, 0, 600, 600], fit="cover", radius=300)
+    out = render({**scene(el, size=(600, 600)), "background": "#00000000"}, base=photo).image
+    whole = AIImage.new(600, 600, (0, 0, 0, 0)).draw_rounded_rect(0, 0, 600, 600, 300, (0, 0, 0))
+    assert np.array_equal(out.to_numpy()[..., 3], whole.to_numpy()[..., 3])
 
 
 def test_focus_mistakes(photo: Path) -> None:

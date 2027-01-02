@@ -9,7 +9,7 @@ use std::io::Read;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, OutlineGlyphs, PathSink};
 use harfrust::{Buffer, Direction, Feature, Font, GlyphId, ShapeOptions, ShaperFont, Tag};
@@ -24,6 +24,8 @@ use crate::ops::Pixels;
 const MAX_FONT_SIZE: f32 = 2048.0;
 const MAX_FONT_BYTES: u64 = 128 << 20;
 const MAX_CACHED_FONTS: usize = 32;
+/// How long a font file is taken to be unchanged.
+const RECHECK: Duration = Duration::from_millis(100);
 /// Glyph coordinates past this are a broken font, not a design.
 const MAX_REACH: f32 = 1e6;
 /// Longer texts are not headlines, and equal lines do nothing for them.
@@ -37,6 +39,13 @@ const BUILTIN_FONTS: [(&str, &[u8]); 3] = [
 
 #[derive(PartialEq)]
 struct FontKey(PathBuf, u64, Option<SystemTime>);
+
+/// A font in memory, and when its file was last seen to be unchanged.
+struct Kept {
+    key: FontKey,
+    font: Font,
+    checked: Instant,
+}
 
 fn parse_font(data: impl Into<harfrust::font::Source>) -> Result<Font> {
     guard("font parsing", || {
@@ -63,7 +72,7 @@ fn read_font(path: &Path) -> Result<Vec<u8>> {
 /// Load a font, keeping the most recently used ones in memory.
 fn load_font(path: Option<&Path>) -> Result<Font> {
     static BUILTIN: [OnceLock<Font>; 3] = [const { OnceLock::new() }; 3];
-    static CUSTOM: Mutex<VecDeque<(FontKey, Font)>> = Mutex::new(VecDeque::new());
+    static CUSTOM: Mutex<VecDeque<Kept>> = Mutex::new(VecDeque::new());
 
     let path = path.unwrap_or(Path::new("sans"));
     for ((name, bytes), slot) in BUILTIN_FONTS.iter().zip(&BUILTIN) {
@@ -76,6 +85,16 @@ fn load_font(path: Option<&Path>) -> Result<Font> {
         }
     }
 
+    // Fitting a text measures it hundreds of times, and asking the disk about the font
+    // file can take far longer than the measuring.
+    {
+        let cache = CUSTOM.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = cache.iter().find(|k| k.key.0 == path);
+        if let Some(kept) = kept.filter(|k| k.checked.elapsed() < RECHECK) {
+            return Ok(kept.font.clone());
+        }
+    }
+
     let stat = std::fs::metadata(path).map_err(|e| Error::from(e).at(path))?;
     if !stat.is_file() {
         return Err(Error::invalid("not a font file").at(path));
@@ -83,9 +102,10 @@ fn load_font(path: Option<&Path>) -> Result<Font> {
     let key = FontKey(path.to_path_buf(), stat.len(), stat.modified().ok());
     {
         let mut cache = CUSTOM.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(i) = cache.iter().position(|(k, _)| *k == key) {
-            if let Some(hit) = cache.remove(i) {
-                let font = hit.1.clone();
+        if let Some(i) = cache.iter().position(|k| k.key == key) {
+            if let Some(mut hit) = cache.remove(i) {
+                hit.checked = Instant::now();
+                let font = hit.font.clone();
                 cache.push_back(hit);
                 return Ok(font);
             }
@@ -95,8 +115,14 @@ fn load_font(path: Option<&Path>) -> Result<Font> {
         .and_then(parse_font)
         .map_err(|e| e.at(path))?;
     let mut cache = CUSTOM.lock().unwrap_or_else(PoisonError::into_inner);
-    cache.push_back((key, font.clone()));
-    let held = |c: &VecDeque<(FontKey, Font)>| c.iter().map(|(k, _)| k.1).sum::<u64>();
+    // An older version of the same file would be found first.
+    cache.retain(|k| k.key.0 != key.0);
+    cache.push_back(Kept {
+        key,
+        font: font.clone(),
+        checked: Instant::now(),
+    });
+    let held = |c: &VecDeque<Kept>| c.iter().map(|k| k.key.1).sum::<u64>();
     while cache.len() > 1 && (cache.len() > MAX_CACHED_FONTS || held(&cache) > MAX_FONT_BYTES) {
         cache.pop_front();
     }

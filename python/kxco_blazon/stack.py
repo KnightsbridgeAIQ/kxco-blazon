@@ -180,6 +180,7 @@ class Stack:
             raise item.el.fail("'items' must be a list of labels")
         size = item.el.number("size", low=4, high=500) * shrink[1]
         gap = item.el.number("gap", size * 0.6, low=0)
+        self.r.measured(item.el, sum(map(len, labels)), len(labels))
         return size, gap, self.r.font(item.el, "bold"), list(labels)
 
     def _height(self, item: _Item, width: float, shrink: _Shrink) -> float:
