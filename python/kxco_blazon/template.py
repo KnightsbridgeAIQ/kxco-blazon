@@ -188,6 +188,8 @@ def mirror(scene: Mapping[str, Any]) -> dict[str, Any]:
         if el.get("type") in ("text", "pills") and isinstance(el.get("align", "left"), str):
             align = el.get("align", "left")
             el["align"] = other.get(align, align)
+        if _number(el.get("rotate")):
+            el["rotate"] = -el["rotate"]
         enter = el.get("enter")
         if isinstance(enter, Mapping) and isinstance(enter.get("from"), str):
             el["enter"] = {**enter, "from": other.get(enter["from"], enter["from"])}

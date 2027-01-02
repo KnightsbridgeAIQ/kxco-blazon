@@ -90,7 +90,7 @@ python -m kxco_blazon poster.scene.json poster.png
 
 ```
 wrote poster.png (1080x1080)
-  elements[1] (text) 'Opening Friday': 100 px at x=112 y=520 855x117
+  elements[1] (text) 'Opening Friday': 100 px at x=112 y=540 855x73
 no layout problems found
 ```
 
@@ -111,6 +111,12 @@ half a minute and 1 GB.
 
 Twenty-four fonts come with Blazon and are used by name, so a scene looks the same on every
 machine. Any other TTF or OTF file works too.
+
+## Icons and drawings
+
+Over 1,400 icons come with Blazon. `kxco-blazon icons coffee` finds them by what they show, and
+an `icon` element draws one in any colour and size. A `path` element draws SVG path data, such
+as a logo of your own.
 
 ## Brand kits and templates
 
@@ -256,4 +262,5 @@ To try the add-on from a checkout: `claude --plugin-dir ./plugin`
 
 Copyright KXCO. MIT or Apache-2.0, at your option. The bundled fonts have their
 own: DejaVu a permissive one, in `assets/LICENSE-DejaVu.txt`, and the others the SIL Open Font
-License, in `python/kxco_blazon/fonts/OFL.txt`. Pictures made with them are yours.
+License, in `python/kxco_blazon/fonts/OFL.txt`. The icons are from Phosphor, under the
+MIT licence in `assets/LICENSE-Phosphor.txt`. Pictures made with them are yours.

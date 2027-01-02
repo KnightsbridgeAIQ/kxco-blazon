@@ -8,7 +8,7 @@ description = "Draw images from a JSON scene, built for AI coding agents, plus f
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
-license-files = ["LICENSE-MIT", "LICENSE-APACHE", "assets/LICENSE-DejaVu.txt", "python/kxco_blazon/fonts/OFL.txt"]
+license-files = ["LICENSE-MIT", "LICENSE-APACHE", "assets/LICENSE-DejaVu.txt", "assets/LICENSE-Phosphor.txt", "python/kxco_blazon/fonts/OFL.txt"]
 authors = [{ name = "KXCO" }]
 keywords = ["image", "design", "banner", "claude-code", "agent", "diffusion", "rust"]
 classifiers = [

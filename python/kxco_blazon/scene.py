@@ -22,7 +22,7 @@ from typing import Any, TypeVar, cast
 
 import numpy as np
 
-from . import AIImage, Align, _core, chart, measure_text, missing_characters, motion, pdf
+from . import AIImage, Align, _core, _icons, _path, chart, measure_text, missing_characters, motion, pdf
 from ._fonts import BUILT_IN
 from ._fonts import file as font_file
 from .brand import PLAIN, SKIP, Brand, BrandError
@@ -44,7 +44,12 @@ MAX_PICTURE_BYTES = 256 << 20
 MAX_WORK = 12_000_000_000
 BLUR_COST = 40
 DECODE_COST = 8
+TURN_COST = 60
+#: Pictures are worked on in strips or squares of this many pixels.
+STRIP = 256
 CLEAR = (0, 0, 0, 0)
+#: Starts and ends marked words for the engine. Not a character, so no text needs it.
+_MARK = "\ufdd0"
 
 Box = tuple[float, float, float, float]
 RGBA = tuple[int, int, int, int]
@@ -76,6 +81,8 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "star": ("center", "radius", "color"),
     "polygon": ("points", "color"),
     "line": ("points", "color"),
+    "icon": ("name", "box", "color"),
+    "path": ("d", "box", "color"),
     "image": ("path", "box"),
     "qr": ("text", "box"),
     "seal": ("url", "box"),
@@ -84,14 +91,17 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "table": ("box", "columns", "rows", "size", "ink"),
 }
 OPTIONAL: dict[str, tuple[str, ...]] = {
-    "text": ("font", "align", "valign", "line_height", "tracking"),
+    "text": ("font", "align", "valign", "line_height", "tracking")
+    + ("fit", "balance", "trim", "lines", "mark", "rotate"),
     "pills": ("font", "gap", "max_width", "align"),
-    "rect": ("radius", "to", "blur", "stroke", "stroke_width"),
+    "rect": ("radius", "to", "blur", "stroke", "stroke_width", "rotate"),
     "circle": ("to", "blur", "stroke", "stroke_width"),
-    "star": ("tips", "inner", "to", "blur"),
-    "polygon": ("smooth", "to", "blur"),
-    "line": ("smooth", "width", "blur"),
-    "image": ("fit", "opacity", "radius"),
+    "star": ("tips", "inner", "to", "blur", "rotate"),
+    "polygon": ("smooth", "to", "blur", "rotate"),
+    "line": ("smooth", "width", "blur", "rotate"),
+    "icon": ("style", "to", "blur", "rotate"),
+    "path": ("view", "to", "blur", "rotate"),
+    "image": ("fit", "opacity", "radius", "focus", "duotone", "rotate"),
     "qr": ("color", "background"),
     "seal": ("color", "background", "label", "radius"),
     "bars": ("direction", "highlight", "rest", "prefix", "suffix", "decimals", "font"),
@@ -179,6 +189,20 @@ class _Element:
             raise self.fail("'box' is [x, y, width, height] and needs a positive size")
         return x, y, w, h
 
+    def flag(self, key: str) -> bool:
+        value = self.raw.get(key, False)
+        if not isinstance(value, bool):
+            raise self.fail(f"{key!r} must be true or false, got {_repr.repr(value)}")
+        return value
+
+    def part(self, key: str, optional: Sequence[str]) -> _Element:
+        """An object inside this one."""
+        part = _Element(self.raw[key], f"{self.where}: {key}")
+        for name in part.raw:
+            if name not in optional:
+                raise part.fail(f"unknown key {_repr.repr(name)}; known: {', '.join(optional)}")
+        return part
+
     def points(self, least: int) -> list[tuple[float, float]]:
         value = self.raw.get("points")
         if not isinstance(value, Sequence) or isinstance(value, str) or len(value) < least:
@@ -190,10 +214,7 @@ class _Element:
             if not isinstance(p, Sequence) or isinstance(p, str) or len(p) != 2:
                 raise self.fail(f"each point is [x, y], got {_repr.repr(p)}")
             out.append((self._number(p[0], "points"), self._number(p[1], "points")))
-        smooth = self.raw.get("smooth", False)
-        if not isinstance(smooth, bool):
-            raise self.fail(f"'smooth' must be true or false, got {smooth!r}")
-        return _curve(out, closed=least > 2) if smooth else out
+        return _curve(out, closed=least > 2) if self.flag("smooth") else out
 
     def string(self, key: str, default: str | None = None) -> str:
         value = self.raw.get(key, default)
@@ -268,6 +289,8 @@ class _Renderer:
             "star": self.star,
             "polygon": self.polygon,
             "line": self.line,
+            "icon": self.icon,
+            "path": self.path,
             "image": self.picture,
             "qr": self.qr,
             "seal": self.seal,
@@ -387,6 +410,25 @@ class _Renderer:
                 self.page.image(layer, (left, top, width, height))
         self.image = self.image.alpha_composite(layer, left, top)
 
+    def turn(
+        self, el: _Element, bounds: Box, draw: _Draw, outline: _Outline
+    ) -> tuple[Box, _Draw, _Outline]:
+        """The same shape after the element's 'rotate'."""
+        angle = el.number("rotate", 0)
+        if not angle:
+            return bounds, draw, outline
+        x, y, w, h = bounds
+        middle = (x + w / 2, y + h / 2)
+
+        def path(inset: float) -> _path.Path:
+            return _path.turned(_path.read(outline(inset)), angle, middle)
+
+        def turned(img: AIImage, color: RGBA, dx: int, dy: int, inset: float) -> AIImage:
+            shifted = _path.operators(_path.moved(path(inset), 1, -dx, -dy))
+            return AIImage(img._core.draw_path(shifted, color))
+
+        return _path.bounds(path(0)), turned, lambda inset: _path.operators(path(inset))
+
     def stroke(self, el: _Element, bounds: Box, draw: _Draw, outline: _Outline) -> None:
         """Outline just inside the edge, made by cutting a smaller copy out."""
         if "stroke" not in el.raw:
@@ -437,8 +479,9 @@ class _Renderer:
                 return ""
             return pdf.rounded(x + i, y + i, w - 2 * i, h - 2 * i, max(radius - i, 0))
 
-        self.shape(el, (x, y, w, h), draw, outline)
-        self.stroke(el, (x, y, w, h), draw, outline)
+        form = self.turn(el, (x, y, w, h), draw, outline)
+        self.shape(el, *form)
+        self.stroke(el, *form)
 
     def circle(self, el: _Element) -> None:
         cx, cy = el.numbers("center", 2)
@@ -479,18 +522,63 @@ class _Renderer:
         def draw(img: AIImage, color: RGBA, dx: int, dy: int, _: float) -> AIImage:
             return img.draw_polygon([(x - dx, y - dy) for x, y in points], color)
 
-        self.shape(el, box, draw, lambda _: pdf.polygon(points))
+        self.shape(el, *self.turn(el, box, draw, lambda _: pdf.polygon(points)))
 
     def line(self, el: _Element) -> None:
         points = self.points(el, 2)
         width = el.number("width", 2, low=0.1)
         x, y, w, h = _bounds(points)
+        if angle := el.number("rotate", 0):
+            steps: _path.Path = [("l", (p,)) for p in points]
+            steps = _path.turned(steps, angle, (x + w / 2, y + h / 2))
+            points = [p for _, (p,) in steps]
+            x, y, w, h = _bounds(points)
         bounds = (x - width / 2, y - width / 2, w + width, h + width)
 
         def draw(img: AIImage, color: RGBA, dx: int, dy: int, _: float) -> AIImage:
             return img.draw_line([(px - dx, py - dy) for px, py in points], color, width)
 
         self.shape(el, bounds, draw, lambda _: pdf.polygon(points, closed=False), width)
+
+    def icon(self, el: _Element) -> None:
+        style = el.choice("style", "fill", _icons.STYLES)
+        name = el.string("name")
+        try:
+            data = _icons.shape(name, style)
+        except KeyError as e:
+            near = f"; close to it: {e.args[0]}" if e.args[0] else ""
+            raise el.fail(f"no icon {_repr.repr(name)}{near}") from None
+        self.vector(el, _path.parse(data), (0, 0, _icons.SIDE, _icons.SIDE))
+
+    def path(self, el: _Element) -> None:
+        try:
+            path = _path.parse(el.string("d"))
+        except ValueError as e:
+            raise el.fail(str(e)) from None
+        view = el.numbers("view", 4) if "view" in el.raw else _path.bounds(path)
+        if view[2] < 0 or view[3] < 0 or max(view[2:]) <= 0:
+            raise el.fail("'view' is [x, y, width, height] and needs a positive size")
+        self.vector(el, path, view)
+
+    def vector(self, el: _Element, path: _path.Path, view: Sequence[float]) -> None:
+        """Fit the part of a path within ``view`` into the element's box."""
+        self.corners += len(path)
+        if len(path) > MAX_POINTS or self.corners > MAX_TOTAL_POINTS:
+            raise el.fail("the path has too many steps")
+        x, y, w, h = el.box()
+        scale = min(w / view[2] if view[2] else math.inf, h / view[3] if view[3] else math.inf)
+        left = x + (w - view[2] * scale) / 2 - view[0] * scale
+        top = y + (h - view[3] * scale) / 2 - view[1] * scale
+        if not max(scale, abs(left), abs(top)) < 1e7:
+            raise el.fail("'box' is too large for this path")
+        placed = _path.moved(path, scale, left, top)
+
+        def draw(img: AIImage, color: RGBA, dx: int, dy: int, _: float) -> AIImage:
+            shifted = _path.operators(_path.moved(placed, 1, -dx, -dy))
+            return AIImage(img._core.draw_path(shifted, color))
+
+        form = self.turn(el, _path.bounds(placed), draw, lambda _: _path.operators(placed))
+        self.shape(el, *form)
 
     def picture(self, el: _Element) -> None:
         x, y, w, h = (round(v) for v in el.box())
@@ -500,6 +588,12 @@ class _Renderer:
         if opacity > 1:
             raise el.fail("'opacity' goes from 0 to 1")
         radius = el.number("radius", 0, low=0)
+        angle = el.number("rotate", 0)
+        fx, fy = el.numbers("focus", 2) if "focus" in el.raw else (0.5, 0.5)
+        if not (0 <= fx <= 1 and 0 <= fy <= 1):
+            raise el.fail("'focus' is [x, y], each from 0 to 1")
+        if "focus" in el.raw and fit != "cover":
+            self.out.warnings.append(f"{el.where}: 'focus' does nothing without 'fit': 'cover'")
         if not 0 < max(w, h) <= MAX_SIDE or min(w, h) < 1:
             raise el.fail("'box' is too large or too small for a picture")
         try:
@@ -511,8 +605,19 @@ class _Renderer:
         except (OSError, ValueError) as e:
             raise el.fail(str(e)) from None
         self.spend(el, src.width * src.height * DECODE_COST + w * h * 4)
-        full = src
+        if "duotone" in el.raw:
+            self.spend(el, src.width * src.height * DECODE_COST)
+            src = _duotone(src, *self.tones(el))
+        full = src if self.page else None  # not kept longer than it is needed
         if fit == "cover":
+            if (fx, fy) != (0.5, 0.5):
+                scale = max(w / src.width, h / src.height)
+                part = (
+                    max(1, min(src.width, round(w / scale))),
+                    max(1, min(src.height, round(h / scale))),
+                )
+                spare = (src.width - part[0], src.height - part[1])
+                src = src.crop(round(spare[0] * fx), round(spare[1] * fy), *part)
             src = src.resize(w, h, fit="cover")
         else:
             scale = min(w / src.width, h / src.height)
@@ -520,27 +625,49 @@ class _Renderer:
             src = src.resize(*size)
             x, y = x + (w - size[0]) // 2, y + (h - size[1]) // 2
         if radius or opacity < 1:
-            arr = src.to_numpy()
-            alpha = arr[..., 3] if src.channels == 4 else np.full(arr.shape[:2], 255, np.uint8)
-            hole = AIImage.new(src.width, src.height, CLEAR)
-            corner = hole.draw_rounded_rect(0, 0, src.width, src.height, radius, (0, 0, 0))
-            cover = corner.to_numpy()[..., 3] / 255 * opacity
-            shown = np.rint(alpha * cover).astype(np.uint8)
-            src = AIImage.from_numpy(np.dstack([arr[..., :3], shown]))
+            self.spend(el, src.width * src.height * DECODE_COST)
+            src = _faded(src, radius, opacity)
+        left, top = x, y
+        cx, cy = x + src.width / 2, y + src.height / 2
+        w, h = src.size
+        if angle:
+            w, h = _turned_size(src, angle)
+            x, y = round(cx - w / 2), round(cy - h / 2)
         if x >= self.image.width or y >= self.image.height or x + w <= 0 or y + h <= 0:
             self.out.warnings.append(f"{el.where}: lies completely outside the picture")
             return
-        if self.page:
+        if self.page and full is not None:
             sides = (src.width / full.width, src.height / full.height)
             grow = max(sides) if fit == "cover" else min(sides)
             wide, high = full.width * grow, full.height * grow
-            spot = (x + (src.width - wide) / 2, y + (src.height - high) / 2, wide, high)
-            clip = pdf.rounded(x, y, src.width, src.height, radius)
+            spot = (left + (src.width - wide) * fx, top + (src.height - high) * fy, wide, high)
+            clip = pdf.rounded(left, top, src.width, src.height, radius)
+            if angle:
+                clip = _path.operators(_path.turned(_path.read(clip), angle, (cx, cy)))
             with path.open("rb") as f:
                 photo = f.read(3) == b"\xff\xd8\xff"
-            self.page.image(full, spot, clip, opacity, photo)
-        self.shapes.append((el.where, (x, y, src.width, src.height)))
+            self.page.image(
+                full, spot, clip, opacity, photo and "duotone" not in el.raw, turn=angle,
+                about=(cx, cy),
+            )
+        self.shapes.append((el.where, (x, y, w, h)))
+        if angle:
+            # Only what lands on the picture is worth turning.
+            window = (
+                max(0, -x), max(0, -y),
+                min(w, self.image.width - x), min(h, self.image.height - y),
+            )
+            self.spend(el, (window[2] - window[0]) * (window[3] - window[1]) * TURN_COST)
+            src = _turned(src, angle, window)
+            x, y = x + window[0], y + window[1]
         self.image = self.image.alpha_composite(src, x, y)
+
+    def tones(self, el: _Element) -> tuple[RGBA, RGBA]:
+        pair = el.raw["duotone"]
+        if not isinstance(pair, Sequence) or isinstance(pair, str) or len(pair) != 2:
+            raise el.fail("'duotone' is [colour of the dark parts, colour of the light parts]")
+        sub = _Element({"dark": pair[0], "light": pair[1]}, f"{el.where}: duotone")
+        return sub.color("dark"), sub.color("light")
 
     def qr(self, el: _Element) -> None:
         x, y, w, h = el.box()
@@ -662,10 +789,15 @@ class _Renderer:
             )
 
     def letter(
-        self, el: _Element, name: str, box: Box, text: str, font: str, draw: Callable[[], AIImage]
+        self,
+        el: _Element,
+        name: str,
+        box: Box,
+        texts: Sequence[tuple[str, str]],
+        draw: Callable[[], AIImage],
     ) -> None:
         """Draw text that has been placed, and remember what it looked like."""
-        absent = missing_characters(text, font=font)
+        absent = "".join(missing_characters(text, font=font) for text, font in texts)
         if absent:
             shown = ", ".join(repr(c) for c in absent[:8]) + (", ..." if absent[8:] else "")
             self.out.warnings.append(
@@ -719,7 +851,7 @@ class _Renderer:
                 )
 
     def text(self, el: _Element) -> None:
-        text = el.string("text")
+        text = el.string("text").replace(_MARK, "")
         x, y, w, h = el.box()
         wanted = el.number("size", low=1)
         color = el.color("color")
@@ -728,64 +860,118 @@ class _Renderer:
         valign = el.choice("valign", "top", ("top", "middle", "bottom"))
         leading = el.number("line_height", 1, low=0.5)
         tracking = el.number("tracking", 0, low=-2000, high=2000)
-        self.count(el, text)
+        angle = el.number("rotate", 0)
+        most = el.number("lines", 1000, low=1)
+        fit, balance, trim = el.flag("fit"), el.flag("balance"), el.flag("trim")
+        mark_color, mark_font = color, None
+        plain = text
+        if "mark" in el.raw:
+            mark = el.part("mark", ("color", "font"))
+            if "color" in mark.raw:
+                mark_color = mark.color("color")
+            mark_font = self.font(mark, font)
+            if text.count("**") % 2:
+                raise el.fail("'text' has a ** without a partner")
+            plain, text = text.replace("**", ""), text.replace("**", _MARK)
+            if _MARK not in text:
+                self.out.warnings.append(f"{el.where}: 'mark' does nothing without **words** in 'text'")
+        self.count(el, plain)
         if wanted > 2000 or leading > 10:
             raise el.fail("'size' goes up to 2000 and 'line_height' up to 10")
-        if not text.strip():
+        if not plain.strip():
             return
         if tracking < -wanted / 4:
             self.out.warnings.append(f"{el.where}: 'tracking' is so tight that letters collide")
+        face = font_file(font)
+        other = None if mark_font is None else font_file(mark_font)
 
-        def measured(size: float) -> tuple[int, int]:
-            return measure_text(
-                text, size, font=font, max_width=w, line_height=leading, tracking=tracking
-            )
+        def measured(size: float, text: str = text, room: float | None = w) -> tuple[int, int]:
+            return _core.measure_text(text, size, face, room, leading, tracking, other)
+
+        def air(size: float) -> tuple[float, float]:
+            """Space above the capitals of the first line and below the last baseline."""
+            letter = _core.text_outline("H", 0, 0, size, face, None, leading)
+            if not letter:
+                return 0, 0
+            _, top, _, tall = _path.bounds(_path.read(letter))
+            return top, measured(size, "H", None)[1] - top - tall
+
+        words, on = [], False
+        for word in text.split():
+            words.append(_MARK + word if on else word)
+            on ^= word.count(_MARK) % 2 == 1
 
         def fits(size: float) -> bool:
             # A word that would have to be broken counts as not fitting.
-            longest = max(
-                measure_text(word, size, font=font, tracking=tracking)[0]
-                for word in text.split()
-            )
-            return longest <= w and measured(size)[1] <= h
+            if max(measured(size, word, None)[0] for word in words) > w:
+                return False
+            tall = measured(size)[1]
+            if "lines" in el.raw and tall > (most + 0.5) * measured(size, "H", None)[1]:
+                return False
+            return tall - (sum(air(size)) if trim else 0) <= h
 
         size = wanted
         while size > 6 and not fits(size):
             size = max(6.0, size - max(0.5, size * 0.02))
-        tw, th = measured(size)
-        top = y + {"top": 0.0, "middle": (h - th) / 2, "bottom": h - th}[valign]
+        tw, th = _core.measure_text(text, size, face, w, leading, tracking, other, balance)
+        above, below = air(size)
+        body = th - above - below
+        lift, tall = (above, body) if trim else (0.0, float(th))
+        top = y - lift + {"top": 0.0, "middle": (h - tall) / 2, "bottom": h - tall}[valign]
         left = x + {"left": 0.0, "center": (w - tw) / 2, "right": w - tw}[align]
-        name = f"{el.where} {_short(text)}"
+        name = f"{el.where} {_short(plain)}"
         if not fits(size):
             self.out.warnings.append(f"{name}: does not fit its box even at {size:g} px")
-        elif size < wanted * 0.9:
+        elif size < wanted * 0.9 and not fit:
             self.out.warnings.append(
                 f"{name}: shrank from {wanted:g} to {size:.0f} px to fit; "
-                "enlarge the box or shorten the text"
+                "enlarge the box, shorten the text, or set 'fit' if that is fine"
             )
-        self.place(name, (left, top, tw, th), color, size, asked=wanted)
+        middle = (x + w / 2, y + h / 2)
 
-        if self.page:
-            letters = _core.text_outline(
-                text, x, top, size, font_file(font), w, leading, tracking, align
+        def turned(box: Box) -> Box:
+            if not angle:
+                return box
+            return _path.bounds(_path.turned(_path.read(pdf.rounded(*box)), angle, middle))
+
+        letters = turned((left, top + above, tw, body))
+        inner = turned((left, top, tw, th))
+        def outline(marked: bool | None) -> str:
+            path = _core.text_outline(
+                text, x, top, size, face, w, leading, tracking, align, other, marked, balance
             )
-            self.page.fill(letters, color)
+            if angle and path:
+                path = _path.operators(_path.turned(_path.read(path), angle, middle))
+            return path
+
+        shape = outline(None) if angle else ""
+        self.place(name, letters, color, size, inner, None if fit else wanted, shape)
+        if mark_color != color:
+            self.readable(f"{name}, marked part", inner, mark_color, size, shape)
+
+        parts = [(None, color)] if other is None else [(False, color), (True, mark_color)]
+        if self.page:
+            for marked, tint in parts:
+                self.page.fill(outline(marked), tint)
 
         def draw() -> AIImage:
-            return self.image.draw_text(
-                text,
-                round(x),
-                round(top),
-                size,
-                color,
-                font=font,
-                max_width=w,
-                line_height=leading,
-                tracking=tracking,
-                align=align,
+            core = self.image._core
+            if angle:
+                for marked, tint in parts:
+                    core = core.draw_path(outline(marked), tint)
+                return AIImage(core)
+            return AIImage(
+                core.draw_text(
+                    text, round(x), round(top), size, color, face, w, leading, tracking, align,
+                    other, mark_color, balance,
+                )
             )
 
-        self.letter(el, name, (left, top, tw, th), text, font, draw)
+        check = [(plain, font)]
+        if mark_font is not None:
+            pieces = text.split(_MARK)
+            check = [("".join(pieces[::2]), font), ("".join(pieces[1::2]), mark_font)]
+        self.letter(el, name, inner, check, draw)
 
     def pills(self, el: _Element) -> None:
         items = el.raw["items"]
@@ -848,7 +1034,7 @@ class _Renderer:
                     color,
                     font=font,
                 )
-                self.letter(el, name, letters, item, font, draw)
+                self.letter(el, name, letters, [(item, font)], draw)
                 at += width + gap
             y += height + gap
 
@@ -860,10 +1046,12 @@ class _Renderer:
         size: float,
         inner: Box | None = None,
         asked: float | None = None,
+        shape: str = "",
     ) -> None:
         """Record a piece of text, and check it against the picture so far.
 
         ``box`` is the space it takes up, ``inner`` the part the letters cover.
+        ``shape`` is their outline, needed if they are turned.
         """
         x, y, w, h = box
         self.sizes.append((name, size))
@@ -883,11 +1071,20 @@ class _Renderer:
                 self.out.warnings.append(f"{name}: overlaps {other}")
         self.texts.append((name, box))
 
-        x, y, w, h = inner or box
+        self.readable(name, inner or box, color, size, shape)
+
+    def readable(self, name: str, box: Box, color: RGBA, size: float, shape: str = "") -> None:
+        """Check that text in this colour stands out from what is behind it."""
+        x, y, w, h = box
         left, top = max(0, math.floor(x)), max(0, math.floor(y))
         area = self.image.to_numpy(copy=False)[
             top : max(top, math.ceil(y + h)), left : max(left, math.ceil(x + w))
         ]
+        if shape and area.size:
+            sheet = AIImage.new(area.shape[1], area.shape[0], CLEAR)
+            moved = _path.operators(_path.moved(_path.read(shape), 1, -left, -top))
+            letters = sheet._core.draw_path(moved, (255, 255, 255, 255)).to_numpy(False)
+            area = area[letters[..., 3] > 127]
         if area.shape[-1] == 4:
             # What will show through a transparent background is anyone's guess.
             area = area[area[..., 3] >= 128]
@@ -917,6 +1114,79 @@ def _luminance(rgb: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]:
     c = rgb / 255
     linear = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
     return cast("np.ndarray[Any, Any]", linear @ np.array([0.2126, 0.7152, 0.0722]))
+
+
+def _duotone(image: AIImage, dark: RGBA, light: RGBA) -> AIImage:
+    """The picture in shades from ``dark`` to ``light``."""
+    arr = image.to_numpy(copy=False)
+    grey = (arr[..., :3] @ np.array([54, 183, 19], np.uint32)) >> 8
+    t = np.arange(256)[:, None] / 255
+    ramp = np.rint(np.array(dark[:3]) * (1 - t) + np.array(light[:3]) * t).astype(np.uint8)
+    out = ramp[np.minimum(grey, 255)]
+    return AIImage.from_numpy(np.dstack([out, arr[..., 3]]) if image.channels == 4 else out)
+
+
+def _faded(image: AIImage, radius: float, opacity: float) -> AIImage:
+    """The picture with rounded corners, or see-through. Worked out in strips,
+    to save memory."""
+    w, h = image.size
+    arr = image.to_numpy(copy=False)
+    corner = AIImage.new(w, h, CLEAR).draw_rounded_rect(0, 0, w, h, radius, (0, 0, 0))
+    shown = corner.to_numpy(copy=False)[..., 3]
+    out = np.empty((h, w, 4), np.uint8)
+    for top in range(0, h, STRIP):
+        rows = slice(top, top + STRIP)
+        alpha = arr[rows, :, 3] if image.channels == 4 else 255
+        out[rows, :, :3] = arr[rows, :, :3]
+        out[rows, :, 3] = np.rint(alpha * (shown[rows] / 255 * opacity))
+    del corner, shown  # before the copy below
+    return AIImage.from_numpy(out)
+
+
+def _turned_size(image: AIImage, degrees: float) -> tuple[int, int]:
+    """The size of the canvas that just holds the turned picture."""
+    cos, sin = abs(math.cos(math.radians(degrees))), abs(math.sin(math.radians(degrees)))
+    w, h = image.size
+    return math.ceil(w * cos + h * sin - 1e-6) + 2, math.ceil(w * sin + h * cos - 1e-6) + 2
+
+
+def _turned(image: AIImage, degrees: float, window: tuple[int, int, int, int]) -> AIImage:
+    """The picture turned clockwise, on a transparent canvas that just holds it. Only
+    ``window`` of that canvas (left, top, right, bottom) is worked out, in small squares,
+    so time and memory follow what is seen and not the size of the picture."""
+    cos, sin = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    w, h = image.size
+    wide, high = _turned_size(image, degrees)
+    arr = image.to_numpy(copy=False)
+    left, top, right, bottom = window
+    out = np.zeros((bottom - top, right - left, 4), np.uint8)
+    for row in range(top, bottom, STRIP):
+        down = np.arange(row, min(row + STRIP, bottom), dtype=np.float32)[:, None] + 0.5 - high / 2
+        for col in range(left, right, STRIP):
+            across = np.arange(col, min(col + STRIP, right), dtype=np.float32) + 0.5 - wide / 2
+            x = cos * across + sin * down + w / 2 + 0.5
+            y = cos * down - sin * across + h / 2 + 0.5
+            seen = (x > 0) & (y > 0) & (x < w + 1) & (y < h + 1)
+            if not seen.any():
+                continue
+            x, y = x[seen], y[seen]
+            i, j = np.minimum(x.astype(np.intp), w), np.minimum(y.astype(np.intp), h)
+            u, v = (x - i)[:, None], (y - j)[:, None]
+            # The piece of the picture under this square, with a clear margin for soft edges.
+            i0, j0 = int(i.min()), int(j.min())
+            piece = arr[max(j0 - 1, 0) : j.max() + 1, max(i0 - 1, 0) : i.max() + 1]
+            src = np.zeros((int(j.max()) - j0 + 2, int(i.max()) - i0 + 2, 4), np.float32)
+            at = src[int(j0 == 0) :, int(i0 == 0) :][: len(piece), : piece.shape[1]]
+            # Colours count by their opacity.
+            at[..., 3:] = piece[..., 3:] if image.channels == 4 else 255
+            at[..., :3] = piece[..., :3] * (at[..., 3:] / np.float32(255))
+            i, j = i - i0, j - j0
+            mix = (src[j, i] * (1 - u) + src[j, i + 1] * u) * (1 - v)
+            mix += (src[j + 1, i] * (1 - u) + src[j + 1, i + 1] * u) * v
+            solid = np.maximum(mix[:, 3:], 1e-3) / 255
+            mix[:, :3] = np.minimum(mix[:, :3] / solid, 255)
+            out[row - top : row - top + STRIP, col - left : col - left + STRIP][seen] = np.rint(mix)
+    return AIImage.from_numpy(out)
 
 
 def _bounds(points: Sequence[tuple[float, float]]) -> Box:

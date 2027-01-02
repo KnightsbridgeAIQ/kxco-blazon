@@ -185,6 +185,17 @@ impl AIImage {
         Ok(self.derive(px))
     }
 
+    #[pyo3(signature = (operators, color = Color::Rgb((0, 0, 0))))]
+    fn draw_path(&self, py: Python<'_>, operators: &str, color: Color) -> PyResult<Self> {
+        let color = color.rgba();
+        let px = py.detach(|| -> Result<Pixels> {
+            let mut out = Pixels::clone(&self.px);
+            draw::path(&mut out, operators, color)?;
+            Ok(out)
+        })?;
+        Ok(self.derive(px))
+    }
+
     #[pyo3(signature = (x, y, radius, color = Color::Rgb((0, 0, 0))))]
     fn draw_circle(
         &self,
@@ -425,7 +436,7 @@ impl AIImage {
         Ok(self.derive(px))
     }
 
-    #[pyo3(signature = (text, x, y, size = 24.0, color = Color::Rgb((255, 255, 255)), font = None, max_width = None, line_height = 1.0, tracking = 0.0, align = "left"))]
+    #[pyo3(signature = (text, x, y, size = 24.0, color = Color::Rgb((255, 255, 255)), font = None, max_width = None, line_height = 1.0, tracking = 0.0, align = "left", mark_font = None, mark_color = None, balance = false))]
     #[allow(clippy::too_many_arguments)]
     fn draw_text(
         &self,
@@ -440,8 +451,12 @@ impl AIImage {
         line_height: f32,
         tracking: f32,
         align: &str,
+        mark_font: Option<PathBuf>,
+        mark_color: Option<Color>,
+        balance: bool,
     ) -> PyResult<Self> {
         let color = color.rgba();
+        let marked = mark_color.map_or(color, Color::rgba);
         let style = Style {
             size,
             font: font.as_deref(),
@@ -449,11 +464,13 @@ impl AIImage {
             line_height,
             tracking,
             align: parse_align(align)?,
+            mark: mark_font.as_deref(),
+            balance,
         };
         let px = py.detach(|| -> Result<Pixels> {
             let mut out = Pixels::clone(&self.px);
             let at = (x.into(), y.into());
-            text::draw(&mut out, text, at, &style, color)?;
+            text::draw(&mut out, text, at, &style, color, marked)?;
             Ok(out)
         })?;
         Ok(self.derive(px))
@@ -556,7 +573,8 @@ fn plan_bucket(
 }
 
 #[pyfunction]
-#[pyo3(signature = (text, size = 24.0, font = None, max_width = None, line_height = 1.0, tracking = 0.0))]
+#[pyo3(signature = (text, size = 24.0, font = None, max_width = None, line_height = 1.0, tracking = 0.0, mark_font = None, balance = false))]
+#[allow(clippy::too_many_arguments)]
 fn measure_text(
     py: Python<'_>,
     text: &str,
@@ -565,6 +583,8 @@ fn measure_text(
     max_width: Option<f32>,
     line_height: f32,
     tracking: f32,
+    mark_font: Option<PathBuf>,
+    balance: bool,
 ) -> PyResult<(u32, u32)> {
     let style = Style {
         size,
@@ -573,13 +593,15 @@ fn measure_text(
         line_height,
         tracking,
         align: 0.0,
+        mark: mark_font.as_deref(),
+        balance,
     };
     Ok(py.detach(|| text::measure(text, &style))?)
 }
 
 /// The letters `draw_text` would fill, as PDF path operators with y downwards.
 #[pyfunction]
-#[pyo3(signature = (text, x, y, size, font = None, max_width = None, line_height = 1.0, tracking = 0.0, align = "left"))]
+#[pyo3(signature = (text, x, y, size, font = None, max_width = None, line_height = 1.0, tracking = 0.0, align = "left", mark_font = None, marked = None, balance = false))]
 #[allow(clippy::too_many_arguments)]
 fn text_outline(
     py: Python<'_>,
@@ -592,6 +614,9 @@ fn text_outline(
     line_height: f32,
     tracking: f32,
     align: &str,
+    mark_font: Option<PathBuf>,
+    marked: Option<bool>,
+    balance: bool,
 ) -> PyResult<String> {
     let style = Style {
         size,
@@ -600,8 +625,10 @@ fn text_outline(
         line_height,
         tracking,
         align: parse_align(align)?,
+        mark: mark_font.as_deref(),
+        balance,
     };
-    Ok(py.detach(|| text::outline(text, (x, y), &style))?)
+    Ok(py.detach(|| text::outline(text, (x, y), &style, marked))?)
 }
 
 /// Characters of `text` that `font` cannot draw, each once, in order.

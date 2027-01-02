@@ -153,9 +153,15 @@ class Page:
         opacity: float = 1,
         photo: bool = False,
         smooth: bool = True,
+        turn: float = 0,
+        about: tuple[float, float] = (0, 0),
     ) -> None:
+        """``turn`` is an angle in degrees, clockwise, and ``about`` the point that stays."""
         x, y, w, h = box
-        self._place(image, (w, 0, 0, -h, x, y + h), clip, opacity, photo, smooth, (w, h))
+        cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        left, low = x - about[0], y + h - about[1]
+        left, low = about[0] + cos * left - sin * low, about[1] + sin * left + cos * low
+        self._place(image, (cos * w, sin * w, sin * h, -cos * h, left, low), clip, opacity, photo, smooth, (w, h))
 
     def _place(
         self,

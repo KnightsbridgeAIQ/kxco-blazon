@@ -75,6 +75,7 @@ class AIImage:
     def draw_polygon(
         self, points: Sequence[tuple[float, float]], color: _Color = (0, 0, 0)
     ) -> AIImage: ...
+    def draw_path(self, operators: str, color: _Color = (0, 0, 0)) -> AIImage: ...
     def draw_circle(
         self, x: float, y: float, radius: float, color: _Color = (0, 0, 0)
     ) -> AIImage: ...
@@ -99,6 +100,9 @@ class AIImage:
         line_height: float = 1.0,
         tracking: float = 0.0,
         align: str = "left",
+        mark_font: _Path | None = None,
+        mark_color: _Color | None = None,
+        balance: bool = False,
     ) -> AIImage: ...
 
 def batch_resize(
@@ -134,6 +138,8 @@ def measure_text(
     max_width: float | None = None,
     line_height: float = 1.0,
     tracking: float = 0.0,
+    mark_font: _Path | None = None,
+    balance: bool = False,
 ) -> tuple[int, int]: ...
 def missing_characters(text: str, font: _Path | None = None) -> str: ...
 def text_outline(
@@ -146,6 +152,9 @@ def text_outline(
     line_height: float = 1.0,
     tracking: float = 0.0,
     align: str = "left",
+    mark_font: _Path | None = None,
+    marked: bool | None = None,
+    balance: bool = False,
 ) -> str: ...
 
 def mldsa_keygen() -> tuple[bytes, bytes]: ...

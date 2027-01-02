@@ -26,6 +26,8 @@ const MAX_FONT_BYTES: u64 = 128 << 20;
 const MAX_CACHED_FONTS: usize = 32;
 /// Glyph coordinates past this are a broken font, not a design.
 const MAX_REACH: f32 = 1e6;
+/// Longer texts are not headlines, and equal lines do nothing for them.
+const MAX_BALANCED: usize = 8;
 
 const BUILTIN_FONTS: [(&str, &[u8]); 3] = [
     ("sans", include_bytes!("../assets/DejaVuSans.ttf")),
@@ -101,6 +103,9 @@ fn load_font(path: Option<&Path>) -> Result<Font> {
     Ok(font)
 }
 
+/// Starts and ends a marked stretch. Unicode promises never to make it a character.
+pub const MARK: char = '\u{fdd0}';
+
 /// How a block of text is set.
 pub struct Style<'a> {
     pub size: f32,
@@ -111,6 +116,10 @@ pub struct Style<'a> {
     pub tracking: f32,
     /// 0 for left, 0.5 for centre, 1 for right.
     pub align: f32,
+    /// Font of the stretches between [`MARK`]s. Without one, those are not looked for.
+    pub mark: Option<&'a Path>,
+    /// Make the lines of wrapped text about equally long.
+    pub balance: bool,
 }
 
 /// One paragraph, cut into stretches that share a script and a direction.
@@ -118,16 +127,20 @@ struct Paragraph<'t> {
     text: &'t str,
     bidi: ParagraphBidiInfo<'t>,
     scripts: Vec<(Range<usize>, Script)>,
+    /// Marked stretches, in order.
+    marks: Vec<Range<usize>>,
 }
 
 struct Piece {
     range: Range<usize>,
     script: Script,
     rtl: bool,
+    marked: bool,
 }
 
 struct ShapedGlyph {
     id: GlyphId,
+    marked: bool,
     /// Byte offset in the paragraph of the character it came from.
     cluster: usize,
     advance: f32,
@@ -148,8 +161,25 @@ fn clean(source: &str) -> String {
         .collect()
 }
 
+/// Take the marks out of a line, and say which parts they enclosed. `on` carries a
+/// stretch over to the next line.
+fn unmark(source: &str, on: &mut bool) -> (String, Vec<Range<usize>>) {
+    let (mut text, mut marks) = (String::with_capacity(source.len()), Vec::new());
+    for (i, part) in source.split(MARK).enumerate() {
+        if i > 0 {
+            *on = !*on;
+        }
+        let start = text.len();
+        text.push_str(part);
+        if *on && start < text.len() {
+            marks.push(start..text.len());
+        }
+    }
+    (text, marks)
+}
+
 impl<'t> Paragraph<'t> {
-    fn new(text: &'t str) -> Self {
+    fn new(text: &'t str, marks: Vec<Range<usize>>) -> Self {
         // Punctuation, digits and spaces go along with the letters around them.
         let mut scripts: Vec<(Range<usize>, Script)> = Vec::new();
         for (at, c) in text.char_indices() {
@@ -174,6 +204,7 @@ impl<'t> Paragraph<'t> {
             text,
             bidi: ParagraphBidiInfo::new(text, None),
             scripts,
+            marks,
         }
     }
 
@@ -196,11 +227,19 @@ impl<'t> Paragraph<'t> {
                 if range.start >= run.end {
                     break;
                 }
-                out.push(Piece {
-                    range: range.start.max(run.start)..range.end.min(run.end),
-                    script: *script,
-                    rtl,
-                });
+                let (mut at, end) = (range.start.max(run.start), range.end.min(run.end));
+                while at < end {
+                    let next = self.marks.iter().find(|m| m.end > at);
+                    let marked = next.is_some_and(|m| m.start <= at);
+                    let stop = next.map_or(end, |m| if marked { m.end } else { m.start });
+                    out.push(Piece {
+                        range: at..stop.min(end),
+                        script: *script,
+                        rtl,
+                        marked,
+                    });
+                    at = stop.min(end);
+                }
             }
             if visual && rtl {
                 out[first..].reverse();
@@ -248,26 +287,44 @@ fn is_blank(c: char) -> bool {
             | '\u{feff}' | '\u{ffa0}' | '\u{e0000}'..='\u{e0fff}')
 }
 
-/// A font at one size, ready to measure and place text.
-struct Setter<'a> {
+struct Face<'a> {
     font: ShaperFont<'a, 'static>,
     outlines: OutlineGlyphs<'a>,
     scale: f32,
+}
+
+/// Fonts at one size, ready to measure and place text.
+struct Setter<'a> {
+    plain: Face<'a>,
+    /// For marked text, if it differs.
+    marked: Option<Face<'a>>,
     tracking: f32,
 }
 
 impl<'a> Setter<'a> {
-    fn new(font: &'a Font, size: f32, tracking: f32) -> Self {
-        Self {
+    fn new(font: &'a Font, mark: Option<&'a Font>, size: f32, tracking: f32) -> Self {
+        let face = |font: &'a Font| Face {
             font: ShaperFont::new(font),
             outlines: font.outline_glyphs(),
             scale: size / f32::from(font.units_per_em().max(1)),
+        };
+        Self {
+            plain: face(font),
+            marked: mark.map(face),
             tracking,
+        }
+    }
+
+    fn face(&self, marked: bool) -> &Face<'a> {
+        match &self.marked {
+            Some(face) if marked => face,
+            _ => &self.plain,
         }
     }
 
     /// Glyphs of a stretch of text, left to right.
     fn shape(&self, p: &Paragraph, piece: &Piece) -> Result<Vec<ShapedGlyph>> {
+        let face = self.face(piece.marked);
         let mut buffer = Buffer::new();
         buffer.set_pre_context(&p.text[..piece.range.start]);
         buffer.push_str(&p.text[piece.range.clone()]);
@@ -285,7 +342,7 @@ impl<'a> Setter<'a> {
         ];
         let features: &[Feature] = if self.tracking == 0.0 { &[] } else { &apart };
         harfrust::shape(
-            &self.font,
+            &face.font,
             &mut buffer,
             ShapeOptions::new().features(features),
         )
@@ -303,11 +360,12 @@ impl<'a> Setter<'a> {
             let gap = if last { spacing } else { 0.0 };
             out.push(ShapedGlyph {
                 id: GlyphId::new(info.glyph_id),
+                marked: piece.marked,
                 cluster: piece.range.start + info.cluster as usize,
-                advance: at.x_advance as f32 * self.scale + gap,
+                advance: at.x_advance as f32 * face.scale + gap,
                 gap,
-                dx: at.x_offset as f32 * self.scale,
-                dy: at.y_offset as f32 * self.scale,
+                dx: at.x_offset as f32 * face.scale,
+                dy: at.y_offset as f32 * face.scale,
             });
         }
         Ok(out)
@@ -371,20 +429,47 @@ impl<'a> Setter<'a> {
         Ok(lines)
     }
 
-    /// Right edge of a glyph's ink, measured from its origin.
-    fn ink_right(&self, id: GlyphId) -> f32 {
-        self.font
-            .glyph_metrics()
-            .extents(id)
-            .map_or(0.0, |e| (e.x_bearing + e.width) * self.scale)
+    /// [`wrap`](Self::wrap) within the least width that takes no more lines.
+    fn balance(&self, p: &Paragraph, limit: f32) -> Result<Vec<Range<usize>>> {
+        let mut best = self.wrap(p, limit)?;
+        if best.len() < 2 || best.len() > MAX_BALANCED {
+            return Ok(best);
+        }
+        // Never so narrow that a word has to be split.
+        let (mut low, mut high, mut at) = (0.0_f32, limit, 0);
+        for word in p.text.split_inclusive(' ') {
+            let end = at + word.trim_end().len();
+            low = low.max(self.run_width(p, at..end)? - self.tracking);
+            at += word.len();
+        }
+        while high - low > 1.0 {
+            let middle = (low + high) / 2.0;
+            let lines = self.wrap(p, middle)?;
+            if lines.len() > best.len() {
+                low = middle;
+            } else {
+                (best, high) = (lines, middle);
+            }
+        }
+        Ok(best)
     }
 
-    fn path(&self, id: GlyphId) -> Option<tiny_skia::Path> {
+    /// Right edge of a glyph's ink, measured from its origin.
+    fn ink_right(&self, (marked, id): (bool, GlyphId)) -> f32 {
+        let face = self.face(marked);
+        face.font
+            .glyph_metrics()
+            .extents(id)
+            .map_or(0.0, |e| (e.x_bearing + e.width) * face.scale)
+    }
+
+    fn path(&self, (marked, id): (bool, GlyphId)) -> Option<tiny_skia::Path> {
+        let face = self.face(marked);
         let mut sink = Sink {
             path: PathBuilder::new(),
-            scale: self.scale,
+            scale: face.scale,
         };
-        self.outlines
+        face.outlines
             .get(id)?
             .draw(&DrawOptions::new(), DrawMemory::Scratch, &mut sink)
             .ok()?;
@@ -425,7 +510,8 @@ impl PathSink for Sink {
 }
 
 struct Placed {
-    id: GlyphId,
+    /// Whether it is marked, and which one it is in that font.
+    glyph: (bool, GlyphId),
     x: f32,
     y: f32,
 }
@@ -441,9 +527,10 @@ fn lay_out(font: &Font, setter: &Setter, text: &str, style: &Style) -> Result<Bl
         .metrics()
         .h_line()
         .ok_or_else(|| Error::invalid("font has no horizontal metrics"))?;
-    let ascent = line.ascender.to_f32() * setter.scale;
-    let descent = line.descender.to_f32() * setter.scale;
-    let pitch = (ascent - descent + line.line_gap.to_f32() * setter.scale) * style.line_height;
+    let ascent = line.ascender.to_f32() * setter.plain.scale;
+    let descent = line.descender.to_f32() * setter.plain.scale;
+    let pitch =
+        (ascent - descent + line.line_gap.to_f32() * setter.plain.scale) * style.line_height;
 
     let mut block = Block {
         glyphs: Vec::new(),
@@ -451,10 +538,16 @@ fn lay_out(font: &Font, setter: &Setter, text: &str, style: &Style) -> Result<Bl
         height: 0.0,
     };
     let mut lines: Vec<(Vec<ShapedGlyph>, f32)> = Vec::new();
+    let mut on = false;
     for source in text.split('\n') {
         let source = clean(source);
-        let p = Paragraph::new(&source);
+        let (source, marks) = match style.mark {
+            Some(_) => unmark(&source, &mut on),
+            None => (source, Vec::new()),
+        };
+        let p = Paragraph::new(&source, marks);
         let ranges = match style.max_width {
+            Some(limit) if style.balance => setter.balance(&p, limit)?,
             Some(limit) => setter.wrap(&p, limit)?,
             None => std::iter::once(0..p.text.len()).collect(),
         };
@@ -484,10 +577,10 @@ fn lay_out(font: &Font, setter: &Setter, text: &str, style: &Style) -> Result<Bl
         for (n, g) in glyphs.into_iter().enumerate() {
             let x = pen + g.dx;
             if n >= tail {
-                block.width = block.width.max(x + setter.ink_right(g.id));
+                block.width = block.width.max(x + setter.ink_right((g.marked, g.id)));
             }
             block.glyphs.push(Placed {
-                id: g.id,
+                glyph: (g.marked, g.id),
                 x,
                 y: baseline - g.dy,
             });
@@ -499,6 +592,12 @@ fn lay_out(font: &Font, setter: &Setter, text: &str, style: &Style) -> Result<Bl
         return Err(Error::invalid("font has unusable metrics"));
     }
     Ok(block)
+}
+
+/// The fonts for plain and for marked text.
+fn fonts(style: &Style) -> Result<(Font, Option<Font>)> {
+    let mark = style.mark.map(|path| load_font(Some(path))).transpose()?;
+    Ok((load_font(style.font)?, mark))
 }
 
 fn check_style(style: &Style) -> Result<()> {
@@ -526,16 +625,17 @@ pub fn draw(
     (x, y): (i64, i64),
     style: &Style,
     color: [u8; 4],
+    mark_color: [u8; 4],
 ) -> Result<()> {
     check_style(style)?;
-    let font = load_font(style.font)?;
+    let (font, mark) = fonts(style)?;
     guard("text rendering", || {
-        let setter = Setter::new(&font, style.size, style.tracking);
-        let mut paths: HashMap<GlyphId, Option<tiny_skia::Path>> = HashMap::new();
+        let setter = Setter::new(&font, mark.as_ref(), style.size, style.tracking);
+        let mut paths: HashMap<(bool, GlyphId), Option<tiny_skia::Path>> = HashMap::new();
         let mut shown = Vec::new();
         let (mut left, mut top, mut right, mut bottom) = (i64::MAX, i64::MAX, 0, 0);
         for g in lay_out(&font, &setter, text, style)?.glyphs {
-            let path = paths.entry(g.id).or_insert_with(|| setter.path(g.id));
+            let path = paths.entry(g.glyph).or_insert_with(|| setter.path(g.glyph));
             let Some(b) = path.as_ref().map(tiny_skia::Path::bounds) else {
                 continue;
             };
@@ -551,31 +651,46 @@ pub fn draw(
         if shown.is_empty() {
             return Ok(());
         }
-        // One mask for the whole block, so letters that touch or overlap do not
+        // One mask for all letters of a colour, so letters that touch or overlap do not
         // show a seam in translucent colours.
         let (w, h) = ((right - left) as u32, (bottom - top) as u32);
-        let mut mask = Mask::new(w, h).ok_or_else(|| Error::invalid("text cannot be drawn"))?;
-        for g in &shown {
-            if let Some(Some(path)) = paths.get(&g.id) {
-                let to = Transform::from_translate((x - left) as f32 + g.x, (y - top) as f32 + g.y);
-                mask.fill_path(path, FillRule::Winding, true, to);
+        for (marked, color) in [(false, color), (true, mark_color)] {
+            if !shown.iter().any(|g| g.glyph.0 == marked) {
+                continue;
             }
+            let mut mask = Mask::new(w, h).ok_or_else(|| Error::invalid("text cannot be drawn"))?;
+            for g in shown.iter().filter(|g| g.glyph.0 == marked) {
+                if let Some(Some(path)) = paths.get(&g.glyph) {
+                    let to =
+                        Transform::from_translate((x - left) as f32 + g.x, (y - top) as f32 + g.y);
+                    mask.fill_path(path, FillRule::Winding, true, to);
+                }
+            }
+            stamp(dst, mask.data(), w as usize, h as usize, left, top, color);
         }
-        stamp(dst, mask.data(), w as usize, h as usize, left, top, color);
         Ok(())
     })
 }
 
-/// The letters [`draw`] would fill, as PDF path operators with y downwards.
-pub fn outline(text: &str, (x, y): (f32, f32), style: &Style) -> Result<String> {
+/// The letters [`draw`] would fill, as PDF path operators with y downwards. `part` picks
+/// only the marked ones, or only the others.
+pub fn outline(
+    text: &str,
+    (x, y): (f32, f32),
+    style: &Style,
+    part: Option<bool>,
+) -> Result<String> {
     check_style(style)?;
-    let font = load_font(style.font)?;
+    let (font, mark) = fonts(style)?;
     guard("text layout", || {
-        let setter = Setter::new(&font, style.size, style.tracking);
-        let mut paths: HashMap<GlyphId, Option<tiny_skia::Path>> = HashMap::new();
+        let setter = Setter::new(&font, mark.as_ref(), style.size, style.tracking);
+        let mut paths: HashMap<(bool, GlyphId), Option<tiny_skia::Path>> = HashMap::new();
         let mut out = String::new();
         for g in lay_out(&font, &setter, text, style)?.glyphs {
-            let path = paths.entry(g.id).or_insert_with(|| setter.path(g.id));
+            if part.is_some_and(|marked| marked != g.glyph.0) {
+                continue;
+            }
+            let path = paths.entry(g.glyph).or_insert_with(|| setter.path(g.glyph));
             let Some(path) = path else { continue };
             let (dx, dy) = (x + g.x, y + g.y);
             let mut put = |points: &[Point], op: &str| {
@@ -617,9 +732,9 @@ pub fn outline(text: &str, (x, y): (f32, f32), style: &Style) -> Result<String> 
 /// Size of the box `text` would occupy, in whole pixels.
 pub fn measure(text: &str, style: &Style) -> Result<(u32, u32)> {
     check_style(style)?;
-    let font = load_font(style.font)?;
+    let (font, mark) = fonts(style)?;
     guard("text layout", || {
-        let setter = Setter::new(&font, style.size, style.tracking);
+        let setter = Setter::new(&font, mark.as_ref(), style.size, style.tracking);
         let block = lay_out(&font, &setter, text, style)?;
         // Kerning sums like 149.00001 should not cost a pixel.
         let whole = |v: f32| (v - 0.01).ceil().max(0.0) as u32;
@@ -631,12 +746,12 @@ pub fn measure(text: &str, style: &Style) -> Result<(u32, u32)> {
 pub fn missing(text: &str, font: Option<&Path>) -> Result<String> {
     let font = load_font(font)?;
     guard("text layout", || {
-        let setter = Setter::new(&font, 16.0, 0.0);
+        let setter = Setter::new(&font, None, 16.0, 0.0);
         let mut drawn: HashMap<GlyphId, bool> = HashMap::new();
         let mut out = String::new();
         for source in text.split('\n') {
             let source = clean(source);
-            let p = Paragraph::new(&source);
+            let p = Paragraph::new(&source, Vec::new());
             for piece in p.pieces(0..p.text.len(), false) {
                 let mut glyphs = setter.shape(&p, &piece)?;
                 glyphs.sort_by_key(|g| g.cluster);
@@ -652,12 +767,13 @@ pub fn missing(text: &str, font: Option<&Path>) -> Result<String> {
                     let ink = group.iter().any(|g| {
                         *drawn
                             .entry(g.id)
-                            .or_insert_with(|| setter.path(g.id).is_some())
+                            .or_insert_with(|| setter.path((false, g.id)).is_some())
                     });
                     if !absent && ink {
                         continue;
                     }
-                    let unknown = |c: &char| setter.font.nominal_glyph(u32::from(*c)).is_none();
+                    let unknown =
+                        |c: &char| setter.plain.font.nominal_glyph(u32::from(*c)).is_none();
                     let culprit = letters().find(unknown).or_else(|| letters().next());
                     out.extend(culprit.filter(|c| !out.contains(*c)));
                 }
