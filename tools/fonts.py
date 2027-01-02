@@ -38,7 +38,7 @@ FONTS = {
     "bebas": ("bebasneue", "BebasNeue-Regular.ttf", None),
     "anton": ("anton", "Anton-Regular.ttf", None),
     "fraunces": ("fraunces", "Fraunces[SOFT,WONK,opsz,wght].ttf", {"wght": 400, "opsz": 24, "SOFT": 0, "WONK": 0}),
-    "fraunces-bold": ("fraunces", "Fraunces[SOFT,WONK,opsz,wght].ttf", {"wght": 700, "opsz": 144, "SOFT": 0, "WONK": 0}),
+    "fraunces-bold": ("fraunces", "Fraunces[SOFT,WONK,opsz,wght].ttf", {"wght": 700, "opsz": 48, "SOFT": 0, "WONK": 0}),
     "cormorant": ("cormorantgaramond", "CormorantGaramond[wght].ttf", {"wght": 500}),
     "cormorant-bold": ("cormorantgaramond", "CormorantGaramond[wght].ttf", {"wght": 700}),
     "cormorant-italic": ("cormorantgaramond", "CormorantGaramond-Italic[wght].ttf", {"wght": 500}),

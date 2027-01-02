@@ -86,16 +86,17 @@ which the app covers with its own buttons. Artwork can run to every edge.
 | `bars` | `box`, `labels`, `values`, `size`, `color`, `ink` | `direction` (across, up), `highlight`, `rest`, `prefix`, `suffix`, `decimals`, `font` |
 | `lines` | `box`, `labels`, `series` [{`name`, `values`, `color`}, ...], `size`, `ink` | `zero`, `grid`, `width`, `prefix`, `suffix`, `decimals`, `font` |
 | `table` | `box`, `columns`, `rows`, `size`, `ink` | `grid`, `font`, `head_font` |
+| `stack` | `box`, `items` | `direction` (down, across), `gap` (24), `align`, `valign`, `fill`, `radius`, `pad` |
 
 - **Text:** `size` is the largest size you want. The text wraps inside `box` and
-  shrinks until it fits, so give each text its own box and leave gaps between
-  boxes. `\n` forces a line break. Lines are about 1.2 x `size` apart, multiplied by
+  shrinks until it fits, so give each text its own box, or put them in a `stack`. `\n` forces a line break. Lines are about 1.2 x `size` apart, multiplied by
   `line_height`. The listed position and height are those of the
   letters themselves, from the top of the capitals to the last baseline.
 - **Headlines:** set `"fit": true` to make the text as large as the box allows, up to `size`,
   without a warning, and `"lines": 1` to keep it on one line. `"balance": true` makes wrapped lines about equally long. `"trim": true`
   places the letters themselves against the box, without the air that fonts keep above and
   below, so that `middle` is the true middle and gaps come out as you wrote them.
+  Headlines of more than one line look better tight: `"line_height": 0.85` to `0.95`.
 - **Accent words:** put `**` around them and say how they differ:
   `"text": "Up to **40%** off", "mark": { "color": "#FFD400", "font": "anton" }`.
 - **`rotate`** turns an element clockwise about its middle, in degrees. Use it for one thing
@@ -137,6 +138,36 @@ which the app covers with its own buttons. Artwork can run to every edge.
 - Limits: 33 megapixels, 1000 elements, 20,000 points or 10,000 characters in one
   element. JPEG has no transparency, so a transparent background turns white.
 - Shapes that only touch show a hairline between them. Overlap them by a few pixels.
+
+### Stacks: let Blazon do the sums
+
+Use a `stack` whenever things follow one another: a headline with its details, a price list,
+steps, a button, an icon beside text. It measures its items and places them with even gaps,
+so nothing collides and a change of wording moves the rest along.
+
+```json
+{ "type": "stack", "box": [90, 120, 900, 1100], "gap": 40, "valign": "middle", "items": [
+  { "type": "text", "text": "Halden Hair", "size": 110, "font": "fraunces-bold", "color": "#2B1B14" },
+  { "type": "rect", "height": 4, "width": 120, "color": "#8C4A2F" },
+  { "type": "stack", "direction": "across", "align": "spread", "items": [
+    { "type": "text", "text": "Cut", "size": 48, "font": "fraunces", "color": "#2B1B14" },
+    { "type": "text", "text": "£45", "size": 48, "font": "fraunces-bold", "color": "#8C4A2F" } ] },
+  { "type": "stack", "width": "fit", "fill": "#8C4A2F", "radius": 40, "pad": [48, 28], "space": 70, "items": [
+    { "type": "text", "text": "Book now", "size": 36, "font": "inter-bold", "color": "#FFFFFF" } ] }
+] }
+```
+
+- Items are ordinary elements without `box`. Text and `pills` find their own height. Give
+  anything else a `height`, and a `width` too in a stack that runs `across`. Stacks go inside
+  stacks.
+- `gap` is the space between items, and `space` on an item replaces the gap before it. Gaps
+  are measured from letter to letter, so they look as large as they are.
+- `align` (left, center, right) and `valign` (top, middle, bottom) say where the items sit in
+  the box. `spread` pushes them apart to fill it: `valign` in a stack that runs down, `align`
+  in one that runs across.
+- `fill`, `radius` and `pad` (one number, or [sides, top and bottom]) put a panel behind. With
+  `"width": "fit"` an inner stack is as wide as its contents, which makes a button or a tag.
+- If it is all too tall, every text in it shrinks by the same share, and you are told.
 
 Generate long element lists (grids, patterns, charts, illustrations) with a short
 script rather than by hand. For a figure or an animal, define half of it as flat

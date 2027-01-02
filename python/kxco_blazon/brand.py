@@ -184,13 +184,16 @@ class Brand:
         elements = scene.get("elements")
         if not isinstance(elements, Sequence) or isinstance(elements, str):
             return out, broken
-        shows_logo = False
-        kept: list[Any] = []
-        for i, raw in enumerate(elements):
-            if not isinstance(raw, Mapping):
-                kept.append(raw)
-                continue
-            el, kind, where = dict(raw), raw.get("type"), f"elements[{i}] ({raw.get('type')})"
+        logos: list[str] = []
+
+        def resolve(raw: Any, where: str, depth: int = 0) -> Any:
+            if not isinstance(raw, Mapping) or depth > 20:
+                return raw
+            el, kind = dict(raw), raw.get("type")
+            where = f"{where} ({kind})"
+            if kind == "stack" and isinstance(el.get("items"), list):
+                items = [resolve(r, f"{where} items[{i}]", depth + 1) for i, r in enumerate(el["items"])]
+                el["items"] = [item for item in items if item is not SKIP]
             for key in COLOR_KEYS:
                 if key in el:
                     el[key] = self._color(el[key], where)
@@ -231,13 +234,14 @@ class Brand:
             path = el.get("path")
             if isinstance(path, str) and path.startswith("$"):
                 if self is PLAIN:
-                    kept.append(SKIP)  # a plain picture has no logo
-                    continue
+                    return SKIP  # a plain picture has no logo
                 el["path"] = self._look_up("image", self.images, path[1:], where)
-                shows_logo |= path == "$logo"
-            kept.append(el)
-        out["elements"] = kept
-        if self.rules.get("logo") and not shows_logo:
+                if path == "$logo":
+                    logos.append(where)
+            return el
+
+        out["elements"] = [resolve(raw, f"elements[{i}]") for i, raw in enumerate(elements)]
+        if self.rules.get("logo") and not logos:
             broken.append(f"scene: the {self.name} logo is missing; add an image with path '$logo'")
         return out, broken
 
